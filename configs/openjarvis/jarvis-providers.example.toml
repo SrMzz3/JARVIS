@@ -1,0 +1,28 @@
+# Copie para ~/.openjarvis/jarvis_core/providers.toml e ative só o que você usa.
+# Chaves NUNCA vão aqui: use api_key_env com o nome da variável de ambiente.
+# A ordem do arquivo é a ordem de prioridade: coloque os gratuitos/locais primeiro.
+# Endereços, modelos e limites mudam: confira na documentação de cada serviço.
+
+[[providers]]
+name = "ollama-local"
+base_url = "http://127.0.0.1:11434/v1"
+model = "qwen2.5:1.5b"
+enabled = false
+
+[[providers]]
+name = "groq"
+base_url = "https://api.groq.com/openai/v1"
+model = "PREENCHA-O-MODELO"
+api_key_env = "GROQ_API_KEY"
+daily_requests = 200
+per_minute = 10
+enabled = false
+
+[[providers]]
+name = "openrouter"
+base_url = "https://openrouter.ai/api/v1"
+model = "PREENCHA-O-MODELO"
+api_key_env = "OPENROUTER_API_KEY"
+daily_requests = 100
+per_minute = 10
+enabled = false

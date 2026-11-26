@@ -1,0 +1,32 @@
+# Perfil para máquinas modestas (ex.: Celeron N4020, 4 GB de RAM, sem GPU).
+# Uso: OPENJARVIS_CONFIG=configs/openjarvis/jarvis-lite.toml
+
+[intelligence]
+default_model = "qwen2.5:1.5b"
+preferred_engine = "ollama"
+provider = "local"
+temperature = 0.2
+max_tokens = 256
+
+[engine]
+default = "ollama"
+
+[engine.ollama]
+host = "http://127.0.0.1:11434"
+
+[agent]
+default_agent = "simple"
+max_turns = 4
+tools = "calculator,think"
+context_from_memory = false
+
+[tools.mcp]
+enabled = false
+
+[telemetry]
+enabled = false
+gpu_metrics = false
+
+[analytics]
+enabled = false
+choice_recorded = true
