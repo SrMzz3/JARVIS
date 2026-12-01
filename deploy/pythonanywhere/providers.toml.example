@@ -1,0 +1,7 @@
+[[providers]]
+name = "gemini"
+kind = "openai_compatible"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+model = "gemini-2.5-flash"
+api_key_env = "GEMINI_API_KEY"
+timeout = 45

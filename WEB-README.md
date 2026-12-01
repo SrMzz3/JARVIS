@@ -1,4 +1,4 @@
-# JARVIS — versão web local
+# JARVIS — versão web
 
 ## O que esta versão executa
 
@@ -7,7 +7,7 @@
 - Runtime autoral Jarvis Core, com memória e tarefas persistentes em SQLite.
 - Sessão padrão compartilhada: `main`.
 - Autonomia em modo `strict`; consultores externos desativados por padrão.
-- Servidor limitado a `127.0.0.1` nesta versão.
+- Modo local limitado a `127.0.0.1` por padrão. Para publicação remota, use o modo online autenticado descrito em `DEPLOY.md`.
 
 ## Requisitos
 
@@ -48,7 +48,9 @@ http://127.0.0.1:8765
 
 ## Segurança
 
-Não exponha a porta 8765 à rede local ou à Internet. Esta versão é local e não implementa autenticação remota. O Core começa com autonomia estrita, consultores externos desativados e acesso a arquivos limitado a `~/Jarvis`.
+No modo local, mantenha a porta 8765 em loopback. O modo online exige `JARVIS_WEB_PASSWORD` e aplica HTTP Basic Auth ao painel e à API; publique somente atrás de HTTPS. O Core começa com autonomia estrita, consultores externos desativados e acesso a arquivos limitado às pastas configuradas. No modo online, ferramentas de computador operam no host remoto, não no PC do usuário.
+
+Consulte `DEPLOY.md` para publicação no PythonAnywhere e integração com GitHub.
 
 ## Rust/Tauri
 

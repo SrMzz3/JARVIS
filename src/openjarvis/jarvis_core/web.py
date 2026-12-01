@@ -1,12 +1,18 @@
-"""Local-first web interface for the authorial Jarvis Core.
+"""Web interface for the authorial Jarvis Core.
 
-The server binds to loopback by default. Do not expose it to a LAN or the
-Internet without adding authentication and transport security.
+Local mode binds to loopback. Online mode requires HTTP Basic authentication
+and should only be deployed behind the platform's HTTPS termination.
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
+import os
+import platform
 import re
+import secrets
+import shutil
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -18,6 +24,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.responses import JSONResponse
 
 from openjarvis.jarvis_core.assemble import build_jarvis
 from openjarvis.jarvis_core.runtime import open_runtime
@@ -26,6 +33,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 WEB_DIR = PROJECT_ROOT / "web"
 SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 _started_at = time.time()
+DEPLOYMENT_MODE = os.getenv("JARVIS_DEPLOYMENT", "local").strip().lower()
+WEB_USERNAME = os.getenv("JARVIS_WEB_USERNAME", "jarvis")
+WEB_PASSWORD = os.getenv("JARVIS_WEB_PASSWORD", "")
+if DEPLOYMENT_MODE not in {"local", "online"}:
+    raise RuntimeError("JARVIS_DEPLOYMENT deve ser 'local' ou 'online'.")
+if DEPLOYMENT_MODE == "online" and not WEB_PASSWORD:
+    raise RuntimeError("Defina JARVIS_WEB_PASSWORD antes de expor o JARVIS na Internet.")
 
 
 class ChatInput(BaseModel):
@@ -78,9 +92,40 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="JARVIS Command Center",
     version="1.0.0",
-    description="Local web interface for the shared Jarvis Core runtime.",
+    description="Web interface for the shared Jarvis Core runtime.",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def protect_remote_access(request, call_next):
+    """Require browser-compatible HTTP Basic auth whenever a password is set."""
+    if request.url.path == "/health" or not WEB_PASSWORD:
+        return await call_next(request)
+
+    authorization = request.headers.get("authorization", "")
+    valid = False
+    if authorization.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
+            username, separator, password = decoded.partition(":")
+            valid = bool(separator) and secrets.compare_digest(username, WEB_USERNAME)
+            valid = valid and secrets.compare_digest(password, WEB_PASSWORD)
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            valid = False
+
+    if not valid:
+        return JSONResponse(
+            {"detail": "Autenticação necessária."},
+            status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="JARVIS Command Center"'},
+        )
+    return await call_next(request)
+
+
+@app.get("/health")
+def health() -> dict[str, bool]:
+    return {"ok": True}
 
 
 @app.get("/api/core/status")
@@ -89,11 +134,84 @@ def status() -> dict[str, Any]:
     return {
         "ok": True,
         "name": "JARVIS",
-        "mode": "local",
+        "mode": DEPLOYMENT_MODE,
         "autonomy": runtime.settings.autonomy,
         "consultants_enabled": runtime.settings.consult_enabled,
         "uptime_seconds": int(time.time() - _started_at),
         "tasks_total": len(runtime.tasks.list()),
+    }
+
+
+@app.get("/api/core/system")
+def system_info() -> dict[str, Any]:
+    """Read-only, best-effort host diagnostics; no process control is exposed."""
+    memory: dict[str, float | None] = {"ram_total_mb": None, "ram_used_mb": None, "ram_percent": None}
+    meminfo = Path("/proc/meminfo")
+    if meminfo.exists():
+        values: dict[str, int] = {}
+        for line in meminfo.read_text().splitlines():
+            key, _, rest = line.partition(":")
+            parts = rest.split()
+            if parts and parts[0].isdigit():
+                values[key] = int(parts[0])
+        total = values.get("MemTotal")
+        available = values.get("MemAvailable")
+        if total and available is not None:
+            used = total - available
+            memory = {
+                "ram_total_mb": round(total / 1024),
+                "ram_used_mb": round(used / 1024),
+                "ram_percent": round(used / total * 100, 1),
+            }
+    disk = shutil.disk_usage(Path.home())
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+    except (AttributeError, OSError):
+        load_1m = None
+    return {
+        "platform": platform.system(),
+        "cpu_load_1m": load_1m,
+        **memory,
+        "disk_total_gb": round(disk.total / (1024 ** 3), 1),
+        "disk_used_gb": round(disk.used / (1024 ** 3), 1),
+        "disk_percent": round(disk.used / disk.total * 100, 1) if disk.total else None,
+    }
+
+
+@app.get("/api/core/modules")
+def modules() -> dict[str, Any]:
+    """Report module availability without pretending external services are connected."""
+    return {
+        "items": [
+            {"id": "core", "name": "Núcleo JARVIS", "group": "Sistema", "status": "online",
+             "description": "Interpretação, planejamento, tarefas, permissões e memória persistente no host.",
+             "detail": "Operacional no servidor que hospeda o núcleo." if DEPLOYMENT_MODE == "online" else "Operacional neste dispositivo."},
+            {"id": "computer", "name": "Computador", "group": "Sistema",
+             "status": "local" if DEPLOYMENT_MODE == "local" else "unavailable",
+             "description": "Ferramentas locais limitadas pelas pastas permitidas e pelo portão de permissões.",
+             "detail": "Acesso controlado; ações sensíveis exigem autorização." if DEPLOYMENT_MODE == "local" else "O servidor online não tem acesso ao computador físico do usuário."},
+            {"id": "voice", "name": "Voz", "group": "Interface", "status": "available",
+             "description": "Reconhecimento de fala e resposta por voz no navegador.",
+             "detail": "Disponível na interface; depende das permissões do navegador."},
+            {"id": "github", "name": "GitHub", "group": "Desenvolvimento", "status": "planned",
+             "description": "Consultar repositórios, issues, commits e preparar alterações.",
+             "detail": "Integração ainda não conectada ao runtime local."},
+            {"id": "vscode", "name": "VS Code", "group": "Desenvolvimento", "status": "planned",
+             "description": "Analisar projetos, localizar erros e auxiliar no desenvolvimento.",
+             "detail": "Integração ainda não conectada ao runtime local."},
+            {"id": "gmail", "name": "Gmail", "group": "Comunicação", "status": "planned",
+             "description": "Organizar e resumir mensagens e preparar rascunhos.",
+             "detail": "OAuth não configurado; nenhum e-mail é acessado ou enviado."},
+            {"id": "whatsapp", "name": "WhatsApp", "group": "Comunicação", "status": "planned",
+             "description": "Preparar respostas e trabalhar com canais oficialmente autorizados.",
+             "detail": "Canal não conectado; nenhum envio é realizado."},
+            {"id": "games", "name": "Jogos", "group": "Entretenimento", "status": "planned",
+             "description": "Consultar informações e estatísticas por fontes compatíveis.",
+             "detail": "Fontes externas ainda não configuradas."},
+            {"id": "internet", "name": "Internet", "group": "Pesquisa", "status": "planned",
+             "description": "Pesquisar, comparar fontes e apresentar referências.",
+             "detail": "Pesquisa web ainda não integrada ao runtime autoral."},
+        ]
     }
 
 
@@ -158,11 +276,14 @@ app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="assets")
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the local JARVIS website.")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8765)
+    default_host = "0.0.0.0" if DEPLOYMENT_MODE == "online" else "127.0.0.1"
+    parser.add_argument("--host", default=os.getenv("HOST", default_host))
+    parser.add_argument("--port", type=int, default=int(os.getenv("PORT", "8765")))
     args = parser.parse_args()
-    if args.host not in {"127.0.0.1", "localhost", "::1"}:
-        parser.error("Por segurança, o site só pode iniciar em loopback nesta versão.")
+    if DEPLOYMENT_MODE == "local" and args.host not in {"127.0.0.1", "localhost", "::1"}:
+        parser.error("No modo local, o site só pode iniciar em loopback.")
+    if DEPLOYMENT_MODE == "online" and not WEB_PASSWORD:
+        parser.error("Defina JARVIS_WEB_PASSWORD para habilitar acesso online.")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

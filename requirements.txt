@@ -1,0 +1,6 @@
+# Minimal dependencies for the JARVIS Core web application.
+# Ollama is a separate local service/binary and is intentionally not installed by pip.
+-r requirements-lite.txt
+fastapi>=0.110,<1
+uvicorn[standard]>=0.30,<1
+pydantic>=2.0

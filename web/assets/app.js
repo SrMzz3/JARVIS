@@ -81,6 +81,46 @@ async function loadStatus() {
     $("#sidebar-status").textContent = error.message;
   }
 }
+async function loadSystem() {
+  const data = await api("/api/core/system");
+  $("#cpu-load").textContent = data.cpu_load_1m == null ? "N/D" : String(data.cpu_load_1m);
+  $("#ram-usage").textContent = data.ram_percent == null
+    ? "N/D" : data.ram_used_mb + " / " + data.ram_total_mb + " MB · " + data.ram_percent + "%";
+  $("#disk-usage").textContent = data.disk_percent == null
+    ? "N/D" : data.disk_used_gb + " / " + data.disk_total_gb + " GB · " + data.disk_percent + "%";
+}
+async function loadModules() {
+  const data = await api("/api/core/modules");
+  const grid = $("#module-grid");
+  if (!grid) return;
+  grid.replaceChildren();
+  const icons = {core:"✧",computer:"⌘",voice:"◖",github:"⌂",vscode:"⌘",gmail:"✉",whatsapp:"◌",games:"◇",internet:"◎"};
+  const labels = {online:"OPERACIONAL",local:"ACESSO LOCAL",available:"DISPONÍVEL",planned:"PLANEJADO"};
+  data.items.forEach(module => {
+    const card = document.createElement("article");
+    card.className = "module-card";
+    const top = document.createElement("div");
+    top.className = "module-card-top";
+    const icon = document.createElement("span");
+    icon.className = "module-icon";
+    icon.textContent = icons[module.id] || "◈";
+    const state = document.createElement("span");
+    state.className = "state-label " + (["online","local","available"].includes(module.status) ? "state-local" : "state-off");
+    state.textContent = labels[module.status] || module.status.toUpperCase();
+    top.append(icon, state);
+    const group = document.createElement("div");
+    group.className = "section-kicker";
+    group.textContent = module.group;
+    const title = document.createElement("h3");
+    title.textContent = module.name;
+    const description = document.createElement("p");
+    description.textContent = module.description;
+    const detail = document.createElement("small");
+    detail.textContent = module.detail;
+    card.append(top, group, title, description, detail);
+    grid.append(card);
+  });
+}
 async function loadHistory() {
   const data = await api("/api/core/history?session=" + SESSION + "&limit=100");
   lastHistory = data.items;
@@ -172,7 +212,7 @@ function drawMemory(items) {
 }
 async function refreshAll() {
   await loadStatus();
-  try { await Promise.all([loadHistory(), loadTasks()]); }
+  try { await Promise.all([loadHistory(), loadTasks(), loadModules(), loadSystem()]); }
   catch (error) { toast(error.message); }
 }
 async function sendMessage(message) {
@@ -231,15 +271,17 @@ document.querySelectorAll(".nav-item").forEach(button => {
   button.addEventListener("click", () => {
     const view = button.dataset.view;
     document.querySelectorAll(".nav-item").forEach(item => item.classList.toggle("active", item === button));
-    $("#chat-view").classList.toggle("hidden", view !== "chat");
-    $("#activity-view").classList.toggle("hidden", view !== "activity");
-    $("#memory-view").classList.toggle("hidden", view !== "memory");
-    $("#page-title").textContent = ({chat:"Command Center",activity:"Atividades",memory:"Memória"})[view];
+    ["chat", "activity", "memory", "modules", "intelligence"].forEach(name => {
+      const section = $("#" + name + "-view");
+      if (section) section.classList.toggle("hidden", view !== name);
+    });
+    $("#page-title").textContent = ({chat:"Command Center",activity:"Atividades",memory:"Memória",modules:"Módulos",intelligence:"Inteligência"})[view];
     if (view === "activity") loadTasks().catch(error => toast(error.message));
     if (view === "memory") loadHistory().catch(error => toast(error.message));
+    if (view === "modules") loadModules().catch(error => toast(error.message));
   });
 });
 $("#refresh-button").addEventListener("click", () => refreshAll().then(() => toast("Painel atualizado.")));
 $("#activity-refresh").addEventListener("click", () => loadTasks().then(() => toast("Atividades atualizadas.")));
 refreshAll();
-window.setInterval(loadStatus, 15000);
+window.setInterval(() => { loadStatus(); loadSystem().catch(() => {}); }, 15000);

@@ -23,6 +23,8 @@
       <button class="nav-item active" data-view="chat"><span>◈</span> Conversa</button>
       <button class="nav-item" data-view="activity"><span>⌁</span> Atividades</button>
       <button class="nav-item" data-view="memory"><span>✧</span> Memória <em>CORE</em></button>
+      <button class="nav-item" data-view="modules"><span>⌘</span> Módulos</button>
+      <button class="nav-item" data-view="intelligence"><span>◉</span> Inteligência</button>
       <div class="sidebar-bottom">
         <div class="system-card">
           <div class="system-card-head"><span class="live-dot"></span> NÚCLEO LOCAL</div>
@@ -54,7 +56,7 @@
           <div class="voice-bar"><button class="voice-toggle" id="voice-toggle" type="button" aria-pressed="false"><span class="voice-led"></span><span id="voice-toggle-label">Ativar escuta</span></button><select class="voice-device" id="voice-engine" aria-label="Motor de reconhecimento" title="Escolher reconhecimento"><option value="browser">Aprimorado · navegador</option><option value="local">Privado · local</option></select><select class="voice-device" id="voice-device" aria-label="Entrada de microfone" title="Escolher microfone"><option value="">Microfone padrão</option></select><div class="voice-meter" title="Nível do microfone"><span id="voice-meter-fill"></span></div><span class="voice-state" id="voice-state" aria-live="polite">Escolha o modo de escuta e ative o microfone.</span><button class="voice-stop hidden" id="voice-stop" type="button">Parar fala</button></div><form class="composer" id="chat-form"><textarea id="message-input" rows="1" maxlength="4000" placeholder="Digite um comando para o JARVIS…" aria-label="Mensagem"></textarea><button class="send-button" type="submit" id="send-button" aria-label="Enviar comando">↑</button><div class="composer-foot"><span><kbd>ENTER</kbd> enviar · <kbd>SHIFT + ENTER</kbd> nova linha</span><span>PROCESSAMENTO LOCAL</span></div></form>
         </div>
         <aside class="right-column">
-          <div class="panel status-panel"><div class="panel-head compact"><div><span class="section-kicker">DIAGNÓSTICO</span><h3>Estado do sistema</h3></div><span class="status-icon">⌘</span></div><div class="status-row"><span>Runtime</span><b id="runtime-value">—</b></div><div class="status-row"><span>Autonomia</span><b id="autonomy-value">—</b></div><div class="status-row"><span>Consultores externos</span><b id="consultants-value">—</b></div><div class="status-row"><span>Tarefas registradas</span><b id="task-count">0</b></div></div>
+          <div class="panel status-panel"><div class="panel-head compact"><div><span class="section-kicker">DIAGNÓSTICO</span><h3>Estado do sistema</h3></div><span class="status-icon">⌘</span></div><div class="status-row"><span>Runtime</span><b id="runtime-value">—</b></div><div class="status-row"><span>Autonomia</span><b id="autonomy-value">—</b></div><div class="status-row"><span>Consultores externos</span><b id="consultants-value">—</b></div><div class="status-row"><span>Tarefas registradas</span><b id="task-count">0</b></div><div class="status-row"><span>Carga CPU · 1 min</span><b id="cpu-load">—</b></div><div class="status-row"><span>Memória RAM</span><b id="ram-usage">—</b></div><div class="status-row"><span>Armazenamento</span><b id="disk-usage">—</b></div></div>
           <div class="panel tasks-panel"><div class="panel-head compact"><div><span class="section-kicker">EXECUÇÃO</span><h3>Atividade recente</h3></div><span class="task-count" id="task-badge">0</span></div><div id="task-list" class="task-list"><div class="empty-state">Nenhuma tarefa registrada ainda.</div></div></div>
           <div class="privacy-note"><span>◈</span><div><b>Seus dados permanecem locais.</b><p>Memória e histórico são armazenados no banco do JARVIS Core neste dispositivo.</p></div></div>
         </aside>
@@ -62,6 +64,23 @@
 
       <section class="panel alternate-view hidden" id="activity-view"><div class="panel-head"><div><span class="section-kicker">REGISTRO DO NÚCLEO</span><h3>Atividades</h3></div><button class="text-button" id="activity-refresh">Atualizar ↻</button></div><div id="activity-list" class="activity-list"></div></section>
       <section class="panel alternate-view hidden" id="memory-view"><div class="panel-head"><div><span class="section-kicker">DADOS PERSISTENTES</span><h3>Memória</h3></div></div><div class="memory-info"><div class="memory-symbol">✧</div><div><h3>Memória do JARVIS Core</h3><p>O histórico de conversa é persistido por sessão. O armazenamento de conhecimento é separado e só recebe informações quando uma ação de memória é solicitada.</p><p class="muted-text">A edição e a gestão avançada da memória serão adicionadas numa próxima etapa.</p></div></div><div id="memory-history" class="memory-history"></div></section>
+      <section class="panel alternate-view hidden" id="modules-view">
+        <div class="panel-head"><div><span class="section-kicker">ECOSSISTEMA JARVIS</span><h3>Módulos e integrações</h3></div><span class="session-tag">CENTRAL DE SERVIÇOS</span></div>
+        <p class="view-intro">Serviços organizados em um só lugar. Cada integração só será ativada quando houver suporte, configuração segura e autorização.</p>
+        <div class="module-grid" id="module-grid"><div class="empty-state">Consultando módulos…</div></div>
+      </section>
+      <section class="panel alternate-view hidden" id="intelligence-view">
+        <div class="panel-head"><div><span class="section-kicker">IDENTIDADE E CONTROLE</span><h3>Inteligência do JARVIS</h3></div><span class="session-tag">CORE · LOCAL-FIRST</span></div>
+        <div class="intelligence-grid">
+          <article class="intelligence-card persona-card"><span class="module-icon">✧</span><span class="section-kicker">PERSONALIDADE</span><h3>Assistente sofisticado</h3><p>Comunicação educada, objetiva e natural, com linguagem formal sem ficar robótica e humor sutil quando couber. A identidade permanece independente do modelo de IA.</p><span class="state-label state-local">IDENTIDADE DEFINIDA</span></article>
+          <article class="intelligence-card"><span class="module-icon">◈</span><span class="section-kicker">MEMÓRIA</span><h3>Memória persistente</h3><p>Histórico de conversa separado do conhecimento. Informações sugeridas por pesquisas ou deduções precisam ser aprovadas antes de virarem conhecimento confiável.</p><span class="state-label state-local">SQLITE LOCAL</span></article>
+          <article class="intelligence-card"><span class="module-icon">⌁</span><span class="section-kicker">PLANEJAMENTO</span><h3>Raciocínio em etapas</h3><p>Interpretar o pedido, montar um plano, executar cada etapa e registrar o resultado. Tarefas interrompidas podem ser recuperadas pelo núcleo.</p><span class="state-label state-local">CORE AUTORAL</span></article>
+          <article class="intelligence-card"><span class="module-icon">⛨</span><span class="section-kicker">SEGURANÇA</span><h3>Confirmação antes de agir</h3><p>Leitura local como padrão. Enviar mensagens, publicar alterações, apagar arquivos ou compartilhar dados exige autorização explícita.</p><span class="state-label state-local">AUTONOMIA ESTRITA</span></article>
+          <article class="intelligence-card"><span class="module-icon">◎</span><span class="section-kicker">PROVEDORES</span><h3>IA intercambiável</h3><p>Arquitetura preparada para provedores compatíveis e modelos locais. Nenhuma chave é embutida na interface ou salva no repositório.</p><span class="state-label state-off">CONSULTA EXTERNA DESATIVADA</span></article>
+          <article class="intelligence-card"><span class="module-icon">◌</span><span class="section-kicker">VOZ</span><h3>Escuta e resposta</h3><p>Ativação por palavra-chave, reconhecimento em português, seleção de microfone e resposta falada. O estado do microfone deve ser visível e controlável.</p><span class="state-label state-local">MÓDULO DE VOZ EXISTENTE</span></article>
+        </div>
+        <div class="security-footnote"><b>Regra central:</b> o JARVIS deve explicar o que pretende fazer, respeitar as permissões e nunca afirmar que uma integração está conectada sem verificar.</div>
+      </section>
       <footer class="footer"><span>J.A.R.V.I.S. · PERSONAL INTELLIGENCE</span><span>BUILD LOCAL <b>0.1.0</b></span></footer>
     </main>
   </div>

@@ -5,7 +5,7 @@ Este repositório reúne duas camadas que continuam separadas por design nesta p
 1. **OpenJarvis upstream**: a base original do projeto, preservada em seus módulos, CLI, agentes, engines, frontend e integrações.
 2. **Jarvis Core**: o núcleo autoral adicionado em `src/openjarvis/jarvis_core/`, com interpretação determinística, planejamento, tarefas persistentes, memória aprovada, ferramentas locais, permissões e consultores externos opcionais.
 
-A integração é feita dentro do mesmo pacote Python (`openjarvis`) e do mesmo repositório, sem sobrescrever os módulos upstream. O `Jarvis Core` é executável separadamente por enquanto; ele ainda não substitui nem está conectado automaticamente ao agente, à GUI, à voz ou aos canais do OpenJarvis. Essa conexão deve ser uma etapa posterior, feita por adaptadores explícitos e testes de regressão.
+A integração é feita dentro do mesmo pacote Python (`openjarvis`) e do mesmo repositório, sem sobrescrever os módulos upstream. O `Jarvis Core` continua sendo um runtime autoral separado. A interface web em `web/` já está conectada a ele por rotas locais FastAPI; ela inclui conversa, histórico, tarefas, módulos, visão de inteligência e diagnóstico somente leitura do dispositivo. O módulo de voz do navegador também está presente. A GUI React/Tauri, os agentes e os canais upstream ainda não compartilham automaticamente esse runtime; essa conexão exige adaptadores explícitos e testes de regressão.
 
 ## Executar o núcleo leve
 
@@ -61,15 +61,19 @@ A autorização para envio externo é solicitada pelo portão de permissões. O 
 - Não habilite acesso amplo ao sistema ou automações destrutivas sem testes e aprovações explícitas.
 - O roteador atual aceita provedores compatíveis com a API OpenAI; outros protocolos exigem adaptadores próprios.
 - A comparação entre respostas de provedores é heurística, não verificação factual.
-- O núcleo não implementa ainda pesquisa web própria, interface holográfica, voz ou sincronização móvel.
+- A interface web atual é um Command Center responsivo, não uma GUI React/Tauri integrada nem um sistema holográfico completo.
+- O módulo de voz depende do navegador, do microfone escolhido e das permissões concedidas; reconhecimento e fala precisam ser validados em cada dispositivo.
+- Gmail, WhatsApp, GitHub, VS Code, jogos e pesquisa web ainda são módulos planejados na interface, não integrações funcionais.
+- O endpoint de diagnóstico informa carga média do sistema no Linux (não porcentagem instantânea de CPU), memória e armazenamento; ele não controla processos nem altera o sistema.
 
 ## Próximas integrações recomendadas
 
-1. Adaptador do `Jarvis Core` para a camada de agentes do OpenJarvis, sem duplicar memória nem permissões.
-2. Interface comum para ferramentas, com política de risco aplicada em um único ponto.
-3. Adaptadores de voz e GUI que chamem o mesmo runtime.
-4. Pesquisa web com fontes/citações, mantendo conteúdo externo como proposta até revisão.
-5. Testes ponta a ponta e testes de segurança antes de habilitar automação no sistema operacional.
+1. Consolidar a identidade/persona do JARVIS e o contrato comum de ferramentas.
+2. Adaptar GitHub e VS Code com escopo mínimo e operações de leitura como padrão.
+3. Avaliar os requisitos e permissões de OAuth antes de qualquer integração de e-mail ou mensagens.
+4. Implementar pesquisa web com fontes/citações, mantendo conteúdo externo como proposta até revisão.
+5. Conectar a GUI React/Tauri e os agentes upstream sem duplicar memória nem permissões.
+6. Testes ponta a ponta e testes de segurança antes de habilitar automação no sistema operacional.
 
 ## Testes
 

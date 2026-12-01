@@ -127,6 +127,10 @@ See the [User Guide](https://open-jarvis.github.io/OpenJarvis/user-guide/morning
 
 Full documentation — including Docker deployment, cloud engines, development setup, and tutorials — at **[open-jarvis.github.io/OpenJarvis](https://open-jarvis.github.io/OpenJarvis/)**.
 
+## Publicação do JARVIS Web
+
+O Command Center autoral também pode ser iniciado como aplicação ASGI, sem exigir um terminal aberto pelo usuário final. Consulte **[DEPLOY.md](DEPLOY.md)** para o modo online autenticado, PythonAnywhere e GitHub Actions. O GitHub mantém o código e executa verificações; o backend Python precisa de uma hospedagem própria.
+
 ## Community
 
 - **GitHub:** [github.com/open-jarvis/OpenJarvis](https://github.com/open-jarvis/OpenJarvis)
