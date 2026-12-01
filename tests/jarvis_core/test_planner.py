@@ -14,6 +14,8 @@ def steps_of(phrase):
     ("quanto é 2+2", "calculate"), ("que horas são", "time_now"),
     ("liste os arquivos", "list_files"), ("encontre o arquivo contrato", "find_file"),
     ("lembre que gosto de café", "remember"), ("o que você sabe sobre café", "recall"),
+    ("procure no meu codigo por build_jarvis", "search_own_code"),
+    ("leia o arquivo assemble.py do projeto", "read_own_code"),
 ])
 def test_single_step_plans(phrase, tool):
     assert [t for t, _ in steps_of(phrase)] == [tool]

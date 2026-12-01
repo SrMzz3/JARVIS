@@ -60,6 +60,10 @@ def _file(raw, folded, m):
     return {"name": _name(raw, folded, m)}
 
 
+def _code_file(raw, folded, m):
+    return {"name": slots.quoted(raw) or slots.filename(raw)}
+
+
 def _convert(raw, folded, m):
     return {"name": _name(raw, folded, m, drop_target=True), "target": slots.target_format(raw)}
 
@@ -78,6 +82,10 @@ RULES = (
           _tail("text", "text"), ("text",)),
     _rule("recall", r"(?:o que (?:voce|vc) sabe sobre|o que eu te (?:disse|falei|ensinei) sobre|what do you know about)\s+(?P<query>.+)$",
           _tail("query", "query"), ("query",)),
+    _rule("search_own_code", r"\b(?:procure|busque|pesquise|encontre)\b.*\b(?:no (?:meu )?codigo(?: do jarvis)?|no projeto|na base de codigo)\s+(?:por\s+)?(?P<query>.+)$",
+          _tail("query", "query"), ("query",)),
+    _rule("read_own_code", r"\b(?:leia|le|mostre|exiba)\b.*\b(?:arquivo|modulo|codigo)\b.*\b(?:do projeto|do jarvis|no projeto|no codigo)\b",
+          _code_file, ("name",)),
     _rule("convert", r"\b(?:convert\w*|transform\w*|export\w*)\b",
           _convert, ("name", "target")),
     _rule("present", r"\b(?:apresent(?:e|ar|a)|rod\w+ (?:a )?apresentacao|inici\w+ (?:a |os )?(?:apresentacao|slides?)|present|start (?:the )?slideshow|run (?:the )?(?:presentation|slides))\b",

@@ -30,6 +30,10 @@ from openjarvis.jarvis_core.reasoning import parse
     ("remember that I like short answers", "remember", {"text": "I like short answers"}),
     ("o que você sabe sobre redes?", "recall", {"query": "redes"}),
     ("retome a tarefa", "resume", {}),
+    ("procure no meu codigo por build_jarvis", "search_own_code", {"query": "build_jarvis"}),
+    ("busque no projeto por function build_tools", "search_own_code", {"query": "function build_tools"}),
+    ("leia o arquivo assemble.py do projeto", "read_own_code", {"name": "assemble.py"}),
+    ("mostre o codigo de src/openjarvis/jarvis_core/core.py no projeto", "read_own_code", {"name": "src/openjarvis/jarvis_core/core.py"}),
 ])
 def test_known_phrases(phrase, name, slots):
     intent = parse(phrase)

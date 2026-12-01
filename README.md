@@ -186,3 +186,13 @@ OpenJarvis is part of [Intelligence Per Watt](https://www.intelligence-per-watt.
 ## License
 
 [Apache 2.0](LICENSE)
+
+
+### Autoinspeção do próprio código (JARVIS Core)
+
+O núcleo web inclui ferramentas de leitura para o próprio checkout. Exemplos de comandos:
+
+- `Procure no meu código por build_jarvis` — pesquisa ocorrências em fontes e documentação.
+- `Leia o arquivo assemble.py do projeto` — lê um arquivo permitido do repositório.
+
+A capacidade é somente leitura, limitada à pasta do projeto, com bloqueio de arquivos sensíveis, diretórios ocultos e arquivos grandes. Ela não edita nem executa o código que encontra.

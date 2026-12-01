@@ -6,6 +6,7 @@ from typing import Callable
 from openjarvis.jarvis_core.runtime import Runtime
 from openjarvis.jarvis_core.tools.base import Runner, Tool, ToolResult
 from openjarvis.jarvis_core.tools.calc import Calculate, TimeNow
+from openjarvis.jarvis_core.tools.codebase import ReadOwnCode, SearchOwnCode
 from openjarvis.jarvis_core.tools.convert import Convert
 from openjarvis.jarvis_core.tools.files import FindFile, ListFiles
 from openjarvis.jarvis_core.tools.launch import OpenFile, Present
@@ -26,6 +27,8 @@ def build_tools(
         TimeNow(clock),
         ListFiles(roots),
         FindFile(roots),
+        SearchOwnCode(),
+        ReadOwnCode(),
         OpenFile(runner),
         Present(runner),
         Convert(runner),

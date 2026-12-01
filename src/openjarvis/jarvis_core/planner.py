@@ -43,6 +43,8 @@ def plan(intent: Intent) -> Plan | Clarification | None:
         "time_now": StepSpec("consultar o relógio", "time_now"),
         "list_files": StepSpec("listar arquivos", "list_files", {"path": slots.get("path")}),
         "find_file": StepSpec("procurar o arquivo", "find_file", {"name": slots.get("name")}),
+        "search_own_code": StepSpec("pesquisar no próprio código", "search_own_code", {"query": slots.get("query")}),
+        "read_own_code": StepSpec("ler arquivo do próprio código", "read_own_code", {"path": slots.get("name")}),
         "remember": StepSpec("guardar o fato", "remember", {"text": slots.get("text")}),
         "recall": StepSpec("consultar a memória", "recall", {"query": slots.get("query")}),
     }
