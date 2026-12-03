@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
   <link rel="stylesheet" href="/assets/login.css">
   <script src="/assets/login.js" defer></script>
 </head>
@@ -24,19 +25,21 @@
     <section class="login-side">
       <div class="login-card">
         <div class="card-orbit"><span class="orbit-ring ring-one"></span><span class="orbit-ring ring-two"></span><span class="login-orb"><i></i></span></div>
-        <div class="card-heading"><span class="overline">IDENTIFICAÇÃO DO OPERADOR</span><h2>Bem-vindo de volta.</h2><p>Informe suas credenciais para continuar.</p></div>
+        <div class="card-heading"><span class="overline">IDENTIFICAÇÃO DO OPERADOR</span><h2 id="form-title">Bem-vindo de volta.</h2><p id="form-subtitle">Entre na sua conta ou crie uma nova.</p></div>
         <form id="login-form" autocomplete="on">
           <label for="username">NOME DE USUÁRIO</label>
           <div class="field-wrap"><span class="field-icon">⌁</span><input id="username" name="username" type="text" autocomplete="username" placeholder="Seu usuário" required autofocus></div>
           <label for="password">SENHA DE ACESSO</label>
           <div class="field-wrap"><span class="field-icon">◇</span><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required><button class="reveal" type="button" id="reveal-password" aria-label="Mostrar senha">◉</button></div>
-          <label class="remember"><input id="remember" type="checkbox"><span class="checkmark"></span><span>Manter conectado neste dispositivo</span></label>
+          <div class="field-wrap confirm-field" id="confirm-field" hidden><span class="field-icon">◇</span><input id="confirm-password" type="password" autocomplete="new-password" placeholder="Confirme sua senha"></div>
+          <label class="remember"><input id="remember" type="checkbox" checked><span class="checkmark"></span><span>Manter conectado neste dispositivo</span></label>
           <p class="login-error" id="login-error" role="alert" aria-live="polite"></p>
           <button class="login-submit" id="login-submit" type="submit"><span>INICIAR SESSÃO</span><b>↗</b></button>
+          <button class="mode-switch" id="mode-switch" type="button">Ainda não tem conta? <b>Criar conta</b></button>
         </form>
-        <div class="card-foot"><span class="lock-icon">◇</span> CONEXÃO PROTEGIDA <i></i> JARVIS CORE</div>
+        <div class="card-foot"><span class="lock-icon">◇</span> COOKIE ESSENCIAL DE SESSÃO <i></i> JARVIS CORE</div>
       </div>
-      <footer class="login-footer">ACESSO RESTRITO <span>·</span> USO PESSOAL</footer>
+      <footer class="login-footer">CONTAS INDIVIDUAIS <span>·</span> SESSÕES PROTEGIDAS</footer>
     </section>
   </main>
 </body>

@@ -1,13 +1,14 @@
 """Web interface for the authorial Jarvis Core.
 
-Local mode binds to loopback. Online mode requires HTTP Basic authentication
-and should only be deployed behind the platform's HTTPS termination.
+Local mode binds to loopback. Online mode uses individual accounts, opaque
+HttpOnly sessions, and a separate SQLite core database for each user.
 """
 from __future__ import annotations
 
 import argparse
+import sqlite3
+import uuid
 import hashlib
-import hmac
 import os
 import platform
 import re
@@ -15,7 +16,7 @@ import secrets
 import shutil
 import threading
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -28,42 +29,111 @@ from starlette.responses import JSONResponse
 
 from openjarvis.jarvis_core.assemble import build_jarvis
 from openjarvis.jarvis_core.runtime import open_runtime
+from openjarvis.jarvis_core.settings import load_settings
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 WEB_DIR = PROJECT_ROOT / "web"
 SESSION_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 _started_at = time.time()
 DEPLOYMENT_MODE = os.getenv("JARVIS_DEPLOYMENT", "local").strip().lower()
-WEB_USERNAME = os.getenv("JARVIS_WEB_USERNAME", "jarvis")
-WEB_PASSWORD = os.getenv("JARVIS_WEB_PASSWORD", "")
 if DEPLOYMENT_MODE not in {"local", "online"}:
     raise RuntimeError("JARVIS_DEPLOYMENT deve ser 'local' ou 'online'.")
-if DEPLOYMENT_MODE == "online" and not WEB_PASSWORD:
-    raise RuntimeError("Defina JARVIS_WEB_PASSWORD antes de expor o JARVIS na Internet.")
 
 
 class LoginInput(BaseModel):
-    username: str = Field(min_length=1, max_length=80)
-    password: str = Field(min_length=1, max_length=512)
-    remember: bool = False
+    username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_.-]+$")
+    password: str = Field(min_length=8, max_length=128)
+    remember: bool = True
 
 
-def _session_signature(expires_at: int) -> str:
-    key = hashlib.sha256((WEB_PASSWORD + ':jarvis-session-v1').encode()).digest()
-    message = f'{WEB_USERNAME}:{expires_at}'.encode()
-    return hmac.new(key, message, hashlib.sha256).hexdigest()
+class RegisterInput(LoginInput):
+    pass
 
 
-def _valid_session(request) -> bool:
-    value = request.cookies.get('jarvis_session', '')
+def _auth_db_path() -> Path:
+    return Path(os.getenv("JARVIS_HOME", "/tmp/jarvis")) / "accounts.sqlite3"
+
+
+@contextmanager
+def _auth_connection():
+    path = _auth_db_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.executescript("""
+      CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY, username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
+    """)
     try:
-        expires_raw, signature = value.split('.', 1)
-        expires_at = int(expires_raw)
+        yield conn
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def _password_hash(password: str, salt: bytes | None = None) -> str:
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310000)
+    return f"{salt.hex()}${digest.hex()}"
+
+
+def _password_valid(password: str, stored: str) -> bool:
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        candidate = _password_hash(password, bytes.fromhex(salt_hex)).split("$", 1)[1]
+        return secrets.compare_digest(candidate, digest_hex)
     except (ValueError, TypeError):
         return False
-    if expires_at < int(time.time()):
-        return False
-    return secrets.compare_digest(signature, _session_signature(expires_at))
+
+
+def _issue_session(response: JSONResponse, user_id: str, remember: bool) -> None:
+    token = secrets.token_urlsafe(48)
+    lifetime = 60 * 60 * 24 * 30 if remember else 60 * 60 * 12
+    now = int(time.time())
+    with _auth_connection() as conn:
+        conn.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)",
+                     (hashlib.sha256(token.encode()).hexdigest(), user_id, now + lifetime, now))
+    response.set_cookie("jarvis_session", token, max_age=lifetime if remember else None,
+        expires=now + lifetime if remember else None, httponly=True,
+        secure=DEPLOYMENT_MODE == "online", samesite="lax", path="/")
+
+
+def _authenticated_user(request: Request) -> str | None:
+    token = request.cookies.get("jarvis_session", "")
+    if not token:
+        return None
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+    now = int(time.time())
+    with _auth_connection() as conn:
+        row = conn.execute("SELECT user_id FROM sessions WHERE token_hash=? AND expires_at>=?",
+                           (token_hash, now)).fetchone()
+        conn.execute("DELETE FROM sessions WHERE expires_at<?", (now,))
+    return str(row["user_id"]) if row else None
+
+
+def _user_runtime(request: Request):
+    user_id = request.state.user_id
+    with app.state.runtime_lock:
+        runtime = app.state.runtimes.get(user_id)
+        if runtime is None:
+            home = Path(os.getenv("JARVIS_HOME", "/tmp/jarvis")) / "accounts" / user_id
+            settings = load_settings(home=home)
+            runtime = open_runtime(settings)
+            app.state.runtimes[user_id] = runtime
+            app.state.jarvis_instances[user_id] = build_jarvis(runtime)
+            app.state.locks[user_id] = threading.RLock()
+        return runtime
 
 
 class ChatInput(BaseModel):
@@ -103,36 +173,39 @@ def _task_json(task: Any) -> dict[str, Any]:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    runtime = open_runtime()
-    app.state.runtime = runtime
-    app.state.jarvis = build_jarvis(runtime)
-    app.state.lock = threading.RLock()
+    with _auth_connection():
+        pass
+    app.state.runtimes = {}
+    app.state.runtime_lock = threading.RLock()
+    app.state.jarvis_instances = {}
+    app.state.locks = {}
     try:
         yield
     finally:
-        runtime.close()
+        for runtime in app.state.runtimes.values():
+            runtime.close()
 
 
 app = FastAPI(
     title="JARVIS Command Center",
     version="1.0.0",
-    description="Web interface for the shared Jarvis Core runtime.",
+    description="Web interface with isolated accounts and per-user Jarvis Core databases.",
     lifespan=lifespan,
 )
 
 
 @app.middleware("http")
 async def protect_remote_access(request, call_next):
-    """Protect the app with a signed, HttpOnly browser session."""
     path = request.url.path
-    if path == "/health" or path == "/login" or path == "/auth/login" or path == "/auth/logout" or path.startswith("/assets/") or not WEB_PASSWORD:
+    public = {"/health", "/login", "/auth/login", "/auth/register", "/auth/logout"}
+    if path in public or path.startswith("/assets/"):
         return await call_next(request)
-
-    authenticated = _valid_session(request)
-    if not authenticated:
+    user_id = _authenticated_user(request)
+    if not user_id:
         if path == "/" or path.endswith(".html"):
             return RedirectResponse("/login", status_code=303)
         return JSONResponse({"detail": "Autenticação necessária."}, status_code=401)
+    request.state.user_id = user_id
     return await call_next(request)
 
 
@@ -142,8 +215,8 @@ def health() -> dict[str, bool]:
 
 
 @app.get("/api/core/status")
-def status() -> dict[str, Any]:
-    runtime = app.state.runtime
+def status(request: Request) -> dict[str, Any]:
+    runtime = _user_runtime(request)
     return {
         "ok": True,
         "name": "JARVIS",
@@ -156,7 +229,7 @@ def status() -> dict[str, Any]:
 
 
 @app.get("/api/core/system")
-def system_info() -> dict[str, Any]:
+def system_info(request: Request) -> dict[str, Any]:
     """Read-only, best-effort host diagnostics; no process control is exposed."""
     memory: dict[str, float | None] = {"ram_total_mb": None, "ram_used_mb": None, "ram_percent": None}
     meminfo = Path("/proc/meminfo")
@@ -192,7 +265,7 @@ def system_info() -> dict[str, Any]:
 
 
 @app.get("/api/core/modules")
-def modules() -> dict[str, Any]:
+def modules(request: Request) -> dict[str, Any]:
     """Report module availability without pretending external services are connected."""
     return {
         "items": [
@@ -232,10 +305,10 @@ def modules() -> dict[str, Any]:
 
 
 @app.get("/api/core/history")
-def history(session: str = "main", limit: int = 80) -> dict[str, Any]:
+def history(request: Request, session: str = "main", limit: int = 80) -> dict[str, Any]:
     session = _session(session)
     limit = max(1, min(limit, 200))
-    entries = app.state.runtime.history.recent(session, limit)
+    entries = _user_runtime(request).history.recent(session, limit)
     return {
         "session": session,
         "items": [
@@ -246,21 +319,22 @@ def history(session: str = "main", limit: int = 80) -> dict[str, Any]:
 
 
 @app.get("/api/core/tasks")
-def tasks(limit: int = 30) -> dict[str, Any]:
+def tasks(request: Request, limit: int = 30) -> dict[str, Any]:
     limit = max(1, min(limit, 100))
-    items = app.state.runtime.tasks.list()
+    items = _user_runtime(request).tasks.list()
     items = sorted(items, key=lambda item: item.updated_at, reverse=True)[:limit]
     return {"items": [_task_json(item) for item in items]}
 
 
 @app.post("/api/core/chat")
-def chat(payload: ChatInput) -> dict[str, Any]:
+def chat(request: Request, payload: ChatInput) -> dict[str, Any]:
     session = _session(payload.session)
     message = payload.message.strip()
     if not message:
         raise HTTPException(400, "A mensagem não pode estar vazia.")
-    with app.state.lock:
-        response = app.state.jarvis.handle(message, session=session)
+    runtime = _user_runtime(request)
+    with app.state.locks[request.state.user_id]:
+        response = app.state.jarvis_instances[request.state.user_id].handle(message, session=session)
     return {
         "kind": response.kind,
         "text": response.text,
@@ -270,10 +344,11 @@ def chat(payload: ChatInput) -> dict[str, Any]:
 
 
 @app.post("/api/core/resume")
-def resume(payload: SessionInput) -> dict[str, Any]:
+def resume(request: Request, payload: SessionInput) -> dict[str, Any]:
     # The Core's permission gate remains authoritative for every resumed step.
-    with app.state.lock:
-        outcomes = app.state.jarvis.resume()
+    _user_runtime(request)
+    with app.state.locks[request.state.user_id]:
+        outcomes = app.state.jarvis_instances[request.state.user_id].resume()
     return {
         "items": [
             {"task_id": item.task.id, "ok": item.ok, "message": item.message}
@@ -284,35 +359,46 @@ def resume(payload: SessionInput) -> dict[str, Any]:
 
 @app.get("/login")
 def login_page(request: Request):
-    if _valid_session(request):
+    if _authenticated_user(request):
         return RedirectResponse("/", status_code=303)
     return FileResponse(WEB_DIR / "login.html")
 
 
+@app.post("/auth/register")
+def register(payload: RegisterInput):
+    username = payload.username.strip()
+    user_id = uuid.uuid4().hex
+    now = int(time.time())
+    try:
+        with _auth_connection() as conn:
+            conn.execute("INSERT INTO users(id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
+                         (user_id, username, _password_hash(payload.password), now))
+    except sqlite3.IntegrityError:
+        raise HTTPException(409, "Esse nome de usuário já está em uso.")
+    response = JSONResponse({"ok": True})
+    _issue_session(response, user_id, payload.remember)
+    return response
+
+
 @app.post("/auth/login")
 def create_login(payload: LoginInput):
-    username_ok = secrets.compare_digest(payload.username, WEB_USERNAME)
-    password_ok = secrets.compare_digest(payload.password, WEB_PASSWORD)
-    if not (username_ok and password_ok):
+    with _auth_connection() as conn:
+        row = conn.execute("SELECT id, password_hash FROM users WHERE username=? COLLATE NOCASE",
+                           (payload.username.strip(),)).fetchone()
+    if not row or not _password_valid(payload.password, row["password_hash"]):
         raise HTTPException(401, "Usuário ou senha incorretos.")
-    lifetime = 60 * 60 * 24 * 30 if payload.remember else 60 * 60 * 12
-    expires_at = int(time.time()) + lifetime
     response = JSONResponse({"ok": True})
-    response.set_cookie(
-        "jarvis_session",
-        f"{expires_at}.{_session_signature(expires_at)}",
-        max_age=lifetime if payload.remember else None,
-        expires=expires_at if payload.remember else None,
-        httponly=True,
-        secure=DEPLOYMENT_MODE == "online",
-        samesite="lax",
-        path="/",
-    )
+    _issue_session(response, str(row["id"]), payload.remember)
     return response
 
 
 @app.post("/auth/logout")
-def logout():
+def logout(request: Request):
+    token = request.cookies.get("jarvis_session", "")
+    if token:
+        with _auth_connection() as conn:
+            conn.execute("DELETE FROM sessions WHERE token_hash=?",
+                         (hashlib.sha256(token.encode()).hexdigest(),))
     response = JSONResponse({"ok": True})
     response.delete_cookie("jarvis_session", path="/", secure=DEPLOYMENT_MODE == "online", httponly=True, samesite="lax")
     return response
@@ -334,8 +420,6 @@ def main() -> None:
     args = parser.parse_args()
     if DEPLOYMENT_MODE == "local" and args.host not in {"127.0.0.1", "localhost", "::1"}:
         parser.error("No modo local, o site só pode iniciar em loopback.")
-    if DEPLOYMENT_MODE == "online" and not WEB_PASSWORD:
-        parser.error("Defina JARVIS_WEB_PASSWORD para habilitar acesso online.")
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
 
 

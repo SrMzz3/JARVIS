@@ -14,9 +14,5 @@ services:
         value: 3.12.8
       - key: JARVIS_DEPLOYMENT
         value: online
-      - key: JARVIS_WEB_USERNAME
-        value: jarvis
-      - key: JARVIS_WEB_PASSWORD
-        generateValue: true
       - key: JARVIS_HOME
         value: /tmp/jarvis

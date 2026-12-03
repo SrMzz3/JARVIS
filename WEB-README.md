@@ -48,7 +48,7 @@ http://127.0.0.1:8765
 
 ## Segurança
 
-No modo local, mantenha a porta 8765 em loopback. O modo online exige `JARVIS_WEB_PASSWORD` e aplica HTTP Basic Auth ao painel e à API; publique somente atrás de HTTPS. O Core começa com autonomia estrita, consultores externos desativados e acesso a arquivos limitado às pastas configuradas. No modo online, ferramentas de computador operam no host remoto, não no PC do usuário.
+No modo local, mantenha a porta 8765 em loopback. O modo online oferece cadastro aberto, login individual e cookies de sessão HttpOnly; publique somente atrás de HTTPS. Cada conta usa um banco SQLite separado para histórico e tarefas. O Core começa com autonomia estrita, consultores externos desativados e acesso a arquivos limitado às pastas configuradas. No modo online, ferramentas de computador operam no host remoto, não no PC do usuário.
 
 Consulte `DEPLOY.md` para publicação no PythonAnywhere e integração com GitHub.
 

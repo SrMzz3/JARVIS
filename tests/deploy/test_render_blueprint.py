@@ -32,14 +32,11 @@ def test_render_starts_the_jarvis_web_application() -> None:
     assert service["plan"] == "free"
 
 
-def test_render_generates_basic_auth_password() -> None:
+def test_render_enables_open_account_authentication() -> None:
     env = _env(_service())
     assert env["JARVIS_DEPLOYMENT"] == {"key": "JARVIS_DEPLOYMENT", "value": "online"}
-    assert env["JARVIS_WEB_USERNAME"] == {"key": "JARVIS_WEB_USERNAME", "value": "jarvis"}
-    assert env["JARVIS_WEB_PASSWORD"] == {
-        "key": "JARVIS_WEB_PASSWORD",
-        "generateValue": True,
-    }
+    assert "JARVIS_WEB_USERNAME" not in env
+    assert "JARVIS_WEB_PASSWORD" not in env
 
 
 def test_render_uses_ephemeral_runtime_home_and_documents_limits() -> None:

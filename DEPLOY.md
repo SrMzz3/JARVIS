@@ -5,7 +5,7 @@ Este repositório guarda o código-fonte. O GitHub não executa o backend Python
 ## Modos
 
 - **Local:** `JARVIS_DEPLOYMENT=local` (padrão). Continua limitado a `127.0.0.1` e usa os recursos do computador onde roda.
-- **Online:** `JARVIS_DEPLOYMENT=online`. Exige `JARVIS_WEB_PASSWORD` e protege o painel e a API com uma sessão assinada em cookie HttpOnly, criada pela tela de login. O endpoint `/health` fica público apenas para health checks.
+- **Online:** `JARVIS_DEPLOYMENT=online`. Qualquer visitante pode criar uma conta na tela de acesso. Senhas são derivadas com PBKDF2-HMAC-SHA256; sessões usam tokens aleatórios armazenados como hash em SQLite e cookies HttpOnly/Secure/SameSite=Lax. Cada conta recebe seu próprio banco SQLite do JARVIS Core em `JARVIS_HOME/accounts/<id>/jarvis.db`. O endpoint `/health` fica público para health checks.
 
 O modo online executa no servidor remoto. Ele não ganha acesso ao computador físico do usuário, aos programas instalados nele ou ao Ollama que roda no PC. Microfone e saída de voz continuam sendo recursos do navegador; inferência online precisa de um provedor configurado.
 
@@ -23,7 +23,7 @@ pip install -r requirements.txt
 pip install --no-deps -e .
 ```
 
-3. Copie `deploy/pythonanywhere/.jarvis.env.example` para `~/.jarvis.env`. Edite o arquivo com uma senha longa e as chaves que realmente for usar. Ajuste `JARVIS_HOME` para seu diretório. Proteja o arquivo:
+3. Copie `deploy/pythonanywhere/.jarvis.env.example` para `~/.jarvis.env`. Edite o arquivo com as chaves que realmente for usar. O cadastro de usuários é feito pela tela web. Ajuste `JARVIS_HOME` para seu diretório. Proteja o arquivo:
 
 ```bash
 cp deploy/pythonanywhere/.jarvis.env.example ~/.jarvis.env

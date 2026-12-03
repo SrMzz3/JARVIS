@@ -65,3 +65,14 @@ body{background:radial-gradient(ellipse at 68% -20%,rgba(33,104,160,.13),transpa
 @media(prefers-reduced-motion:no-preference){.orb{animation:core-breathe 5.5s ease-in-out infinite}.ring-a{animation:ring-drift 18s linear infinite}.ring-b{animation:ring-drift 23s linear infinite reverse}}
 @keyframes core-breathe{0%,100%{filter:brightness(.94);transform:scale(.98)}50%{filter:brightness(1.13);transform:scale(1.035)}}
 @keyframes ring-drift{to{rotate:360deg}}
+
+/* Account flow and subtle interface motion */
+@keyframes jarvis-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.login-card{animation:jarvis-rise .65s ease both}
+.mode-switch{display:block;width:100%;margin-top:15px;padding:10px;border:0;background:transparent;color:#9aaec0;font:inherit;cursor:pointer;transition:color .2s}
+.mode-switch:hover{color:#e7faff}.mode-switch b{color:#72dff1}
+.confirm-field{margin-top:12px}.confirm-field[hidden]{display:none}
+.nav-item,.panel,.login-submit,.logout-button{transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.nav-item:hover{transform:translateX(3px)}
+.login-submit:hover{box-shadow:0 0 26px #35c9ed35}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}

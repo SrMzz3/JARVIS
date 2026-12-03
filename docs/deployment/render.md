@@ -1,39 +1,23 @@
 # Deploy on Render
 
-This repository's Render Blueprint deploys the JARVIS Command Center: the FastAPI
-backend and the web interface served by the same application.
+The Render Blueprint deploys the FastAPI backend and web interface together.
 
 ## Create the service
 
-1. Open Render's **New Blueprint** flow and connect the GitHub repository
-   containing this project.
+1. Open Render's **New Blueprint** flow and connect this repository.
 2. Select the `main` branch and apply the Blueprint.
-3. Render installs the lightweight web dependencies, installs this project
-   without pulling optional AI/desktop packages, and starts Uvicorn using the
-   platform-provided `PORT`.
-4. Wait for the `/health` health check to pass.
-5. In the Render service's **Environment** page, retrieve the generated
-   `JARVIS_WEB_PASSWORD`. The login username is `jarvis`; the password is the generated `JARVIS_WEB_PASSWORD` value.
+3. Render installs `requirements.txt` and starts Uvicorn on the platform-provided `PORT`.
+4. Wait for the `/health` check to pass, then open the service URL.
+5. Choose **Criar conta** on the login screen. Registration is open to visitors.
 
-The Blueprint generates a password automatically. Do not commit credentials
-or paste them into source files. The health endpoint is public; the web UI and
-API routes require an authenticated browser session. The login screen issues a signed, HttpOnly cookie; “Manter conectado” keeps it valid for 30 days, while a normal session expires after 12 hours. The public `/health` endpoint remains available for platform health checks.
+Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Browser sessions use random tokens; only their SHA-256 hashes are stored in SQLite. Cookies are HttpOnly, SameSite=Lax and Secure in online mode. “Manter conectado” keeps a session for 30 days; without it, the server-side session expires after 12 hours and the browser cookie is a session cookie. Logging out revokes the token in the database and clears the cookie.
+
+Each account receives an independent JARVIS Core database at `$JARVIS_HOME/accounts/<user-id>/jarvis.db`. The account and session registry is `$JARVIS_HOME/accounts.sqlite3`. History, tasks, knowledge and provider state are therefore not shared between accounts.
 
 ## AI providers
 
-The web service can start without an AI provider, but chat responses require a
-provider configured in `$JARVIS_HOME/providers.toml` and its API key supplied
-as a Render environment secret. Configure a provider supported by
-`openjarvis.jarvis_core.providers`; never put the key in the repository.
-The Render Blueprint intentionally does not assume which provider or key the
-owner wants to use.
+The service can start without an AI provider, but intelligent chat responses require a provider configured in that account's `$JARVIS_HOME/accounts/<user-id>/providers.toml` and the corresponding API secret supplied through a secure environment configuration. Never commit API keys.
 
-## Free-tier limitations
+## Free-tier storage limitation
 
-Render's free web services spin down after inactivity and may take about a
-minute to wake. Their filesystem is ephemeral: data written to
-`$JARVIS_HOME`, including the SQLite database, history, tasks, and provider
-configuration, can be lost after a restart, spin-down, or redeploy. The
-Blueprint uses `/tmp/jarvis` for runtime state, so treat this deployment as a
-temporary demo, not durable storage. Do not store important personal data or
-credentials in the free instance.
+The Blueprint currently uses `/tmp/jarvis` on Render Free. That filesystem is ephemeral, and the free web service can spin down or be replaced. **Accounts, sessions, and per-user databases may be lost after a restart, spin-down, or redeploy.** This setup is suitable for testing the account flow, not for keeping important accounts or personal history. Before public production use, attach persistent storage and set `JARVIS_HOME` to its mount path, or move the SQLite files to a persistent host. SQLite should remain on a single persistent disk; do not place a live SQLite database on a network filesystem shared by multiple service instances.
