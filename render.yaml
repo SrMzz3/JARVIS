@@ -30,3 +30,25 @@ services:
         sync: false
       - key: OLLAMA_MODEL
         value: qwen2.5:1.5b
+      - key: JARVIS_OAUTH_ENCRYPTION_KEY
+        sync: false
+      - key: JARVIS_OAUTH_REDIRECT_URI
+        value: https://jarvis-command-center-htlc.onrender.com/oauth/callback
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: ZOOM_OAUTH_CLIENT_ID
+        sync: false
+      - key: ZOOM_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: META_OAUTH_CLIENT_ID
+        sync: false
+      - key: META_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false

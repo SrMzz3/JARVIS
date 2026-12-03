@@ -20,6 +20,7 @@ import httpx
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlencode
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
@@ -41,6 +42,28 @@ _started_at = time.time()
 DEPLOYMENT_MODE = os.getenv("JARVIS_DEPLOYMENT", "local").strip().lower()
 if DEPLOYMENT_MODE not in {"local", "online"}:
     raise RuntimeError("JARVIS_DEPLOYMENT deve ser 'local' ou 'online'.")
+
+
+def _fresh_integration_token(user_id: str, provider: str) -> dict[str, Any]:
+    token_data = _load_integration_token(user_id, provider)
+    if not token_data:
+        raise HTTPException(409, f"Conecte {provider} primeiro.")
+    expires_at = int(token_data.get("expires_at", 0) or 0)
+    if expires_at and expires_at < int(time.time()) + 90 and token_data.get("refresh_token"):
+        if provider != "google":
+            raise HTTPException(401, f"A sessão {provider} expirou; reconecte a conta.")
+        cfg = _oauth_provider_config("google")
+        try:
+            with httpx.Client(timeout=25.0) as client:
+                response = client.post(cfg["token_url"], data={"client_id":cfg["client_id"],"client_secret":cfg["client_secret"],"refresh_token":token_data["refresh_token"],"grant_type":"refresh_token"})
+                response.raise_for_status()
+            refreshed = response.json()
+            token_data["access_token"] = refreshed["access_token"]
+            token_data["expires_at"] = int(time.time()) + int(refreshed.get("expires_in", 3600))
+            _save_integration_token(user_id, provider, token_data)
+        except Exception as exc:
+            raise HTTPException(401, "A autorização Google expirou; reconecte sua conta.") from exc
+    return token_data
 
 
 class LoginInput(BaseModel):
@@ -74,6 +97,14 @@ def _auth_connection():
         expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS sessions_user_id ON sessions(user_id);
+      CREATE TABLE IF NOT EXISTS oauth_states (
+        state TEXT PRIMARY KEY, user_id TEXT NOT NULL, provider TEXT NOT NULL,
+        expires_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS integrations (
+        user_id TEXT NOT NULL, provider TEXT NOT NULL, token_ciphertext TEXT NOT NULL,
+        connected_at INTEGER NOT NULL, PRIMARY KEY(user_id, provider)
+      );
     """)
     try:
         yield conn
@@ -83,6 +114,53 @@ def _auth_connection():
         raise
     finally:
         conn.close()
+
+
+def _oauth_cipher():
+    key = os.getenv("JARVIS_OAUTH_ENCRYPTION_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, "Falta configurar JARVIS_OAUTH_ENCRYPTION_KEY no servidor.")
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(key.encode())
+    except Exception as exc:
+        raise HTTPException(503, "JARVIS_OAUTH_ENCRYPTION_KEY inválida; use uma chave Fernet.") from exc
+
+
+def _oauth_provider_config(provider: str) -> dict[str, str]:
+    env = {
+        "google": ("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token"),
+        "github": ("GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET", "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token"),
+        "zoom": ("ZOOM_OAUTH_CLIENT_ID", "ZOOM_OAUTH_CLIENT_SECRET", "https://zoom.us/oauth/authorize", "https://zoom.us/oauth/token"),
+        "whatsapp": ("META_OAUTH_CLIENT_ID", "META_OAUTH_CLIENT_SECRET", "https://www.facebook.com/v21.0/dialog/oauth", "https://graph.facebook.com/v21.0/oauth/access_token"),
+    }
+    if provider not in env:
+        raise HTTPException(404, "Serviço não suportado.")
+    id_key, secret_key, auth_url, token_url = env[provider]
+    client_id, client_secret = os.getenv(id_key, "").strip(), os.getenv(secret_key, "").strip()
+    if not client_id or not client_secret:
+        raise HTTPException(503, f"As credenciais OAuth de {provider} ainda não foram configuradas no servidor.")
+    return {"client_id": client_id, "client_secret": client_secret, "auth_url": auth_url, "token_url": token_url}
+
+
+def _save_integration_token(user_id: str, provider: str, token_data: dict[str, Any]) -> None:
+    cipher = _oauth_cipher()
+    encrypted = cipher.encrypt(__import__("json").dumps(token_data).encode()).decode()
+    with _auth_connection() as conn:
+        conn.execute("INSERT INTO integrations(user_id,provider,token_ciphertext,connected_at) VALUES(?,?,?,?) "
+                     "ON CONFLICT(user_id,provider) DO UPDATE SET token_ciphertext=excluded.token_ciphertext, connected_at=excluded.connected_at",
+                     (user_id, provider, encrypted, int(time.time())))
+
+
+def _load_integration_token(user_id: str, provider: str) -> dict[str, Any] | None:
+    with _auth_connection() as conn:
+        row = conn.execute("SELECT token_ciphertext FROM integrations WHERE user_id=? AND provider=?", (user_id, provider)).fetchone()
+    if not row:
+        return None
+    try:
+        return __import__("json").loads(_oauth_cipher().decrypt(row["token_ciphertext"].encode()))
+    except Exception as exc:
+        raise HTTPException(503, "Não foi possível abrir a credencial salva; confira a chave de criptografia.") from exc
 
 
 def _password_hash(password: str, salt: bytes | None = None) -> str:
@@ -339,6 +417,158 @@ def system_info(request: Request) -> dict[str, Any]:
     }
 
 
+@app.get("/api/core/connections")
+def connections(request: Request) -> dict[str, Any]:
+    user_id = request.state.user_id
+    items = []
+    for provider, label in (("google", "Gmail · Calendar · Meet"), ("github", "GitHub"), ("zoom", "Zoom"), ("whatsapp", "WhatsApp Business")):
+        configured = all(os.getenv(key, "").strip() for key in {
+            "google": ("GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET"),
+            "github": ("GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"),
+            "zoom": ("ZOOM_OAUTH_CLIENT_ID", "ZOOM_OAUTH_CLIENT_SECRET"),
+            "whatsapp": ("META_OAUTH_CLIENT_ID", "META_OAUTH_CLIENT_SECRET"),
+        }[provider])
+        with _auth_connection() as conn:
+            row = conn.execute("SELECT connected_at FROM integrations WHERE user_id=? AND provider=?", (user_id, provider)).fetchone()
+        items.append({"id": provider, "name": label, "configured": configured,
+                      "connected": bool(row), "connected_at": row["connected_at"] if row else None})
+    return {"items": items}
+
+
+@app.get("/api/core/oauth/{provider}/authorize")
+def oauth_authorize(provider: str, request: Request) -> dict[str, str]:
+    user_id = request.state.user_id
+    cfg = _oauth_provider_config(provider)
+    if not os.getenv("JARVIS_OAUTH_ENCRYPTION_KEY", "").strip():
+        raise HTTPException(503, "O servidor ainda não tem a chave de criptografia das integrações.")
+    state = secrets.token_urlsafe(32)
+    callback = os.getenv("JARVIS_OAUTH_REDIRECT_URI", "https://jarvis-command-center-htlc.onrender.com/oauth/callback")
+    scopes = {
+        "google": "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/tasks.readonly",
+        "github": "read:user user:email repo",
+        "zoom": "user:read meeting:read meeting:write",
+        "whatsapp": "email public_profile whatsapp_business_management whatsapp_business_messaging business_management",
+    }[provider]
+    with _auth_connection() as conn:
+        conn.execute("INSERT INTO oauth_states(state,user_id,provider,expires_at) VALUES(?,?,?,?)", (state,user_id,provider,int(time.time())+600))
+    params = {"client_id": cfg["client_id"], "redirect_uri": callback, "response_type": "code", "state": state}
+    if provider == "google": params.update({"scope": scopes, "access_type": "offline", "prompt": "consent"})
+    elif provider == "github": params["scope"] = scopes
+    elif provider == "zoom": params["scope"] = scopes
+    else: params.update({"scope": scopes, "response_type": "code"})
+    return {"authorization_url": cfg["auth_url"] + "?" + urlencode(params), "provider": provider}
+
+
+@app.get("/oauth/callback")
+def oauth_callback(code: str, state: str, error: str | None = None):
+    if error:
+        return RawResponse(f"Autorização cancelada: {error}", media_type="text/plain", status_code=400)
+    with _auth_connection() as conn:
+        row = conn.execute("SELECT user_id,provider,expires_at FROM oauth_states WHERE state=?", (state,)).fetchone()
+        conn.execute("DELETE FROM oauth_states WHERE state=?", (state,))
+    if not row or row["expires_at"] < int(time.time()):
+        raise HTTPException(400, "Sessão OAuth inválida ou expirada. Volte ao JARVIS e tente novamente.")
+    provider = row["provider"]
+    cfg = _oauth_provider_config(provider)
+    callback = os.getenv("JARVIS_OAUTH_REDIRECT_URI", "https://jarvis-command-center-htlc.onrender.com/oauth/callback")
+    try:
+        with httpx.Client(timeout=30.0) as client:
+            if provider == "github":
+                result = client.post(cfg["token_url"], headers={"Accept":"application/json"}, json={"client_id":cfg["client_id"],"client_secret":cfg["client_secret"],"code":code,"redirect_uri":callback})
+            elif provider == "zoom":
+                result = client.post(cfg["token_url"], auth=(cfg["client_id"],cfg["client_secret"]), data={"grant_type":"authorization_code","code":code,"redirect_uri":callback})
+            elif provider == "whatsapp":
+                result = client.get(cfg["token_url"], params={"client_id":cfg["client_id"],"client_secret":cfg["client_secret"],"code":code})
+            else:
+                result = client.post(cfg["token_url"], data={"client_id":cfg["client_id"],"client_secret":cfg["client_secret"],"code":code,"grant_type":"authorization_code","redirect_uri":callback})
+            result.raise_for_status()
+            token_data = result.json()
+        if not token_data.get("access_token"):
+            raise ValueError("O provedor não retornou access_token")
+        if token_data.get("expires_in"):
+            token_data["expires_at"] = int(time.time()) + int(token_data["expires_in"])
+        _save_integration_token(row["user_id"], provider, token_data)
+    except Exception as exc:
+        raise HTTPException(502, f"Não foi possível concluir a conexão com {provider}: {type(exc).__name__}") from exc
+    return RedirectResponse(url="https://srmz3.github.io/JARVIS-Mobile/?connected=" + provider, status_code=303)
+
+
+@app.get("/api/core/search")
+def web_search(request: Request, q: str, limit: int = 5) -> dict[str, Any]:
+    """Run the JARVIS web-search tool with the deployment's configured engine."""
+    query = q.strip()
+    if not query or len(query) > 500:
+        raise HTTPException(400, "Informe uma pesquisa de até 500 caracteres.")
+    try:
+        from openjarvis.tools.web_search import WebSearchTool
+        result = WebSearchTool(max_results=max(1, min(limit, 10))).execute(query=query)
+        if not result.success:
+            raise HTTPException(502, str(result.content)[:500])
+        return {"query": query, "results": str(result.content)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502, "A pesquisa na internet falhou.") from exc
+
+
+@app.get("/api/core/gmail/messages")
+def gmail_messages(request: Request, query: str = "is:unread", limit: int = 10) -> dict[str, Any]:
+    token_data = _fresh_integration_token(request.state.user_id, "google")
+    if not token_data:
+        raise HTTPException(409, "Conecte sua conta Google primeiro.")
+    access = token_data.get("access_token", "")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response = client.get("https://gmail.googleapis.com/gmail/v1/users/me/messages", headers={"Authorization":f"Bearer {access}"}, params={"q":query,"maxResults":max(1,min(limit,30))})
+            response.raise_for_status(); ids=response.json().get("messages",[])
+            items=[]
+            for entry in ids:
+                msg=client.get(f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{entry['id']}",headers={"Authorization":f"Bearer {access}"},params={"format":"metadata","metadataHeaders":["From","Subject","Date"]})
+                msg.raise_for_status(); data=msg.json(); headers={h["name"].lower():h["value"] for h in data.get("payload",{}).get("headers",[])}
+                items.append({"id":data.get("id"),"from":headers.get("from",""),"subject":headers.get("subject","(sem assunto)"),"date":headers.get("date",""),"snippet":data.get("snippet","")})
+        return {"items":items}
+    except httpx.HTTPError as exc:
+        raise HTTPException(502,"Falha ao consultar o Gmail; confira as permissões concedidas.") from exc
+
+
+@app.get("/api/core/calendar/events")
+def calendar_events(request: Request, limit: int = 20) -> dict[str, Any]:
+    token_data = _fresh_integration_token(request.state.user_id, "google")
+    if not token_data:
+        raise HTTPException(409, "Conecte sua conta Google primeiro.")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response=client.get("https://www.googleapis.com/calendar/v3/calendars/primary/events",headers={"Authorization":f"Bearer {token_data.get('access_token','')}"},params={"singleEvents":"true","orderBy":"startTime","maxResults":max(1,min(limit,50)),"timeMin":time.strftime("%Y-%m-%dT%H:%M:%SZ",time.gmtime())})
+            response.raise_for_status()
+        return {"items":[{"id":x.get("id"),"summary":x.get("summary","(sem título)"),"start":x.get("start",{}),"end":x.get("end",{}),"htmlLink":x.get("htmlLink")} for x in response.json().get("items",[])]}
+    except httpx.HTTPError as exc:
+        raise HTTPException(502,"Falha ao consultar o Google Calendar.") from exc
+
+
+@app.get("/api/core/github/repos")
+def github_repos(request: Request, limit: int = 20) -> dict[str, Any]:
+    token_data=_fresh_integration_token(request.state.user_id,"github")
+    if not token_data: raise HTTPException(409,"Conecte o GitHub primeiro.")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response=client.get("https://api.github.com/user/repos",headers={"Authorization":f"Bearer {token_data.get('access_token','')}","Accept":"application/vnd.github+json"},params={"sort":"updated","per_page":max(1,min(limit,50))})
+            response.raise_for_status()
+        return {"items":[{"name":x.get("full_name"),"private":x.get("private"),"url":x.get("html_url"),"updated_at":x.get("updated_at")} for x in response.json()]}
+    except httpx.HTTPError as exc: raise HTTPException(502,"Falha ao consultar o GitHub.") from exc
+
+
+@app.get("/api/core/zoom/meetings")
+def zoom_meetings(request: Request, limit: int = 20) -> dict[str, Any]:
+    token_data=_fresh_integration_token(request.state.user_id,"zoom")
+    if not token_data: raise HTTPException(409,"Conecte o Zoom primeiro.")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response=client.get("https://api.zoom.us/v2/users/me/meetings",headers={"Authorization":f"Bearer {token_data.get('access_token','')}"},params={"type":"upcoming","page_size":max(1,min(limit,50))})
+            response.raise_for_status()
+        return {"items":[{"id":x.get("id"),"topic":x.get("topic"),"start_time":x.get("start_time"),"join_url":x.get("join_url")} for x in response.json().get("meetings",[])]}
+    except httpx.HTTPError as exc: raise HTTPException(502,"Falha ao consultar reuniões do Zoom.") from exc
+
+
 @app.get("/api/core/modules")
 def modules(request: Request) -> dict[str, Any]:
     """Report module availability without pretending external services are connected."""
@@ -377,6 +607,13 @@ def modules(request: Request) -> dict[str, Any]:
              "detail": "Pesquisa web ainda não integrada ao runtime autoral."},
         ]
     }
+
+
+@app.get("/api/core/sessions")
+def sessions(request: Request, limit: int = 50) -> dict[str, Any]:
+    """List this account's recent conversations, newest first."""
+    limit = max(1, min(limit, 100))
+    return {"items": _user_runtime(request).history.sessions(limit)}
 
 
 @app.get("/api/core/history")

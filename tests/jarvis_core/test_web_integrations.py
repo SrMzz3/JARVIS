@@ -32,3 +32,39 @@ def test_speech_endpoint_explains_missing_elevenlabs_key(tmp_path, monkeypatch):
         result = client.post("/api/core/speech", json={"text": "Olá"})
         assert result.status_code == 503
         assert "ElevenLabs" in result.json()["detail"]
+
+
+def test_mobile_sessions_endpoint_lists_recent_conversations(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    with TestClient(app) as client:
+        assert client.post("/auth/register", json={"username":"sessiontest", "password":"password-123"}).status_code == 200
+        from openjarvis.jarvis_core.web import _auth_connection
+        import hashlib
+        token = client.cookies.get("jarvis_session")
+        with _auth_connection() as conn:
+            user_id = conn.execute("SELECT user_id FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),)).fetchone()["user_id"]
+        client.get("/api/core/history")
+        runtime = app.state.runtimes[user_id]
+        runtime.history.append("main", "user", "Oi Jarvis")
+        runtime.history.append("main", "assistant", "Olá!")
+        runtime.history.append("chat_ab12", "user", "Abrir agenda")
+        result = client.get("/api/core/sessions")
+        assert result.status_code == 200
+        sessions = result.json()["items"]
+        assert {item["session"] for item in sessions} == {"main", "chat_ab12"}
+        assert sessions[0]["messages"] == 1
+
+
+def test_oauth_authorize_requires_server_credentials(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_OAUTH_CLIENT_SECRET", raising=False)
+    with TestClient(app) as client:
+        assert client.post("/auth/register", json={"username":"oauthtest", "password":"password-123"}).status_code == 200
+        result = client.get("/api/core/oauth/google/authorize")
+        assert result.status_code == 503
+        assert "credenciais OAuth" in result.json()["detail"]

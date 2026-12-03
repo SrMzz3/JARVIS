@@ -77,3 +77,17 @@ O runtime online lê os provedores das variáveis de ambiente do serviço (as ch
 - `ELEVENLABS_API_KEY` — ativa voz de resposta; `ELEVENLABS_VOICE_ID` usa George por padrão e `ELEVENLABS_MODEL` usa `eleven_multilingual_v2`.
 
 As consultas ao consultor externo ficam habilitadas por padrão, mas só usam provedores efetivamente configurados. A aprovação automática do runtime online é limitada ao consultor de IA solicitado pelo proprietário; outras ações externas e de sistema continuam bloqueadas sem aprovação interativa. O endpoint autenticado `GET /api/core/integrations` informa disponibilidade sem expor credenciais. O app usa `POST /api/core/speech` para receber áudio MP3 da ElevenLabs.
+
+
+## External service connections (online deployment)
+
+The authenticated API now exposes per-account OAuth connections for Google (Gmail, Calendar and Meet scopes), GitHub, Zoom and Meta/WhatsApp Business. OAuth state is short-lived and bound to the signed-in JARVIS account. Access tokens are encrypted at rest using `JARVIS_OAUTH_ENCRYPTION_KEY` (Fernet key). Configure the following Render environment variables before connecting accounts:
+
+- `JARVIS_OAUTH_ENCRYPTION_KEY`: generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it private and stable; changing it makes previously stored tokens unreadable.
+- `JARVIS_OAUTH_REDIRECT_URI`: `https://jarvis-command-center-htlc.onrender.com/oauth/callback`. Register this exact redirect URI in each provider console.
+- Google Cloud OAuth web client: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`; enable Gmail API and Google Calendar API.
+- GitHub OAuth App: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`; callback URL must match the redirect URI.
+- Zoom OAuth app: `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`; add meeting/user scopes required by the Zoom app.
+- Meta app: `META_OAUTH_CLIENT_ID`, `META_OAUTH_CLIENT_SECRET`; WhatsApp Business also needs a Business account, Phone Number ID, webhook subscription and approved message templates before messaging is operational.
+
+Authenticated endpoints: `/api/core/connections`, `/api/core/oauth/{google|github|zoom|whatsapp}/authorize`, `/api/core/gmail/messages`, `/api/core/calendar/events`, `/api/core/github/repos`, and `/api/core/zoom/meetings`. Google Meet is covered by Calendar authorization; creating meeting links requires a separate event-creation action. WhatsApp OAuth alone does not grant access to a personal WhatsApp inbox.
