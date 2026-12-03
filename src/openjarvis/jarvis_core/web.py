@@ -444,9 +444,9 @@ def oauth_authorize(provider: str, request: Request) -> dict[str, str]:
     state = secrets.token_urlsafe(32)
     callback = os.getenv("JARVIS_OAUTH_REDIRECT_URI", "https://jarvis-command-center-htlc.onrender.com/oauth/callback")
     scopes = {
-        "google": "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/tasks.readonly",
+        "google": "openid email profile https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/meetings.space.created https://www.googleapis.com/auth/meetings.space.readonly https://www.googleapis.com/auth/contacts.readonly https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/tasks.readonly",
         "github": "read:user user:email repo",
-        "zoom": "user:read meeting:read meeting:write",
+        "zoom": "user:read:user meeting:read:meeting meeting:write:meeting",
         "whatsapp": "email public_profile whatsapp_business_management whatsapp_business_messaging business_management",
     }[provider]
     with _auth_connection() as conn:

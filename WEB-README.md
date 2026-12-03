@@ -85,7 +85,7 @@ The authenticated API now exposes per-account OAuth connections for Google (Gmai
 
 - `JARVIS_OAUTH_ENCRYPTION_KEY`: generate with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Keep it private and stable; changing it makes previously stored tokens unreadable.
 - `JARVIS_OAUTH_REDIRECT_URI`: `https://jarvis-command-center-htlc.onrender.com/oauth/callback`. Register this exact redirect URI in each provider console.
-- Google Cloud OAuth web client: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`; enable Gmail API and Google Calendar API.
+- Google Cloud OAuth web client: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`; enable Gmail API, Google Calendar API and Google Meet REST API.
 - GitHub OAuth App: `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`; callback URL must match the redirect URI.
 - Zoom OAuth app: `ZOOM_OAUTH_CLIENT_ID`, `ZOOM_OAUTH_CLIENT_SECRET`; add meeting/user scopes required by the Zoom app.
 - Meta app: `META_OAUTH_CLIENT_ID`, `META_OAUTH_CLIENT_SECRET`; WhatsApp Business also needs a Business account, Phone Number ID, webhook subscription and approved message templates before messaging is operational.
