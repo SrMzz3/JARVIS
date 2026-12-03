@@ -240,6 +240,11 @@ class SessionInput(BaseModel):
     session: str = Field(default="main", min_length=1, max_length=40)
 
 
+class WhatsAppMessageInput(BaseModel):
+    to: str = Field(min_length=8, max_length=20, pattern=r"^\+?[1-9][0-9]{7,14}$")
+    text: str = Field(min_length=1, max_length=4096)
+
+
 def _session(value: str) -> str:
     if not SESSION_RE.fullmatch(value):
         raise HTTPException(400, "Identificador de sessão inválido.")
@@ -543,6 +548,39 @@ def calendar_events(request: Request, limit: int = 20) -> dict[str, Any]:
         return {"items":[{"id":x.get("id"),"summary":x.get("summary","(sem título)"),"start":x.get("start",{}),"end":x.get("end",{}),"htmlLink":x.get("htmlLink")} for x in response.json().get("items",[])]}
     except httpx.HTTPError as exc:
         raise HTTPException(502,"Falha ao consultar o Google Calendar.") from exc
+
+
+@app.post("/api/core/meet/create")
+def create_meet_space(request: Request) -> dict[str, Any]:
+    token_data = _fresh_integration_token(request.state.user_id, "google")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response = client.post("https://meet.googleapis.com/v2/spaces",
+                headers={"Authorization":f"Bearer {token_data.get('access_token','')}","Content-Type":"application/json"}, json={})
+            response.raise_for_status()
+        data = response.json()
+        return {"name": data.get("name"), "meeting_uri": data.get("meetingUri"), "meeting_code": data.get("meetingCode")}
+    except httpx.HTTPError as exc:
+        raise HTTPException(502,"Não foi possível criar uma sala no Google Meet. Confira se a API Meet está ativada e autorizada.") from exc
+
+
+@app.post("/api/core/whatsapp/messages")
+def send_whatsapp_message(request: Request, payload: WhatsAppMessageInput) -> dict[str, Any]:
+    token_data = _fresh_integration_token(request.state.user_id, "whatsapp")
+    phone_id = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+    if not phone_id:
+        raise HTTPException(503,"Configure WHATSAPP_PHONE_NUMBER_ID no servidor para ativar o envio Business.")
+    recipient = payload.to.lstrip("+")
+    try:
+        with httpx.Client(timeout=25.0) as client:
+            response = client.post(f"https://graph.facebook.com/v21.0/{phone_id}/messages",
+                headers={"Authorization":f"Bearer {token_data.get('access_token','')}","Content-Type":"application/json"},
+                json={"messaging_product":"whatsapp","recipient_type":"individual","to":recipient,"type":"text","text":{"preview_url":False,"body":payload.text}})
+            response.raise_for_status()
+        data=response.json()
+        return {"ok":True,"messages":data.get("messages",[])}
+    except httpx.HTTPError as exc:
+        raise HTTPException(502,"A Meta recusou o envio. Verifique o número, permissões e regras da WhatsApp Business Platform.") from exc
 
 
 @app.get("/api/core/github/repos")
