@@ -198,7 +198,7 @@ app = FastAPI(
 @app.middleware("http")
 async def protect_remote_access(request, call_next):
     path = request.url.path
-    public = {"/health", "/login", "/auth/login", "/auth/register", "/auth/logout"}
+    public = {"/health", "/login", "/auth/login", "/auth/register", "/auth/logout", "/manifest.webmanifest", "/sw.js", "/offline.html"}
     if path in public or path.startswith("/assets/"):
         return await call_next(request)
     user_id = _authenticated_user(request)
@@ -208,6 +208,23 @@ async def protect_remote_access(request, call_next):
         return JSONResponse({"detail": "Autenticação necessária."}, status_code=401)
     request.state.user_id = user_id
     return await call_next(request)
+
+
+@app.get("/manifest.webmanifest")
+def mobile_manifest() -> FileResponse:
+    return FileResponse(WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/sw.js")
+def mobile_service_worker() -> FileResponse:
+    return FileResponse(WEB_DIR / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
+
+
+@app.get("/offline.html")
+def mobile_offline_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "offline.html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
