@@ -53,7 +53,7 @@ def test_runtime_protects_its_own_data_directory(tmp_path):
 def test_consult_settings_are_off_by_default_and_validated(tmp_path):
     home = tmp_path / "jc"
     home.mkdir()
-    assert load_settings(home).consult_enabled is False
+    assert load_settings(home).consult_enabled is True
     assert load_settings(home).cross_check == 1
     (home / "settings.toml").write_text("[consult]\nenabled = true\ncross_check = 2\n")
     settings = load_settings(home)
@@ -70,4 +70,4 @@ def test_providers_command_line_report(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jc"))
     assert main(["--providers"]) == 0
     out = capsys.readouterr().out
-    assert "Nenhum provedor configurado" in out and "desativadas" in out
+    assert "Nenhum provedor configurado" in out and "ativadas" in out

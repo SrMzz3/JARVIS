@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -24,7 +25,26 @@ class Loaded:
 
 
 def load_providers(home: Path) -> Loaded:
-    entries = _read_toml(home / "providers.toml").get("providers", [])
+    entries = list(_read_toml(home / "providers.toml").get("providers", []))
+    # Cloud providers are configured once through the hosting environment,
+    # not copied into each account's private directory.
+    if os.getenv("GEMINI_API_KEY", "").strip():
+        entries.append({"name": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+                        "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                        "api_key_env": "GEMINI_API_KEY", "timeout": 25, "per_minute": 10})
+    if os.getenv("GROQ_API_KEY", "").strip():
+        entries.append({"name": "groq", "base_url": "https://api.groq.com/openai/v1",
+                        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+                        "api_key_env": "GROQ_API_KEY", "timeout": 20, "per_minute": 10})
+    ollama_url = os.getenv("OLLAMA_BASE_URL", "").strip()
+    # Ollama is only added when its endpoint is explicitly configured.
+    # On Render, localhost would be the cloud container, not the user's PC;
+    # remote use therefore requires a private HTTPS tunnel URL.
+    if ollama_url:
+        entries.append({"name": "ollama", "base_url": ollama_url,
+                        "model": os.getenv("OLLAMA_MODEL", "qwen2.5:1.5b"),
+                        "api_key_env": os.getenv("OLLAMA_API_KEY_ENV", ""),
+                        "timeout": float(os.getenv("OLLAMA_TIMEOUT", "90"))})
     providers: list[Provider] = []
     limits: dict[str, Limits] = {}
     for entry in entries:

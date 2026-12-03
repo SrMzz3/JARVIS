@@ -73,3 +73,31 @@ def test_example_file_ships_disabled(tmp_path):
     example = Path(__file__).parents[2] / "configs" / "openjarvis" / "jarvis-providers.example.toml"
     (tmp_path / "providers.toml").write_text(example.read_text())
     assert load_providers(tmp_path).providers == []
+
+
+def test_environment_providers_are_loaded_without_account_provider_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    monkeypatch.setenv("JARVIS_DEPLOYMENT", "online")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    loaded = load_providers(tmp_path)
+    assert [p.name for p in loaded.providers] == ["gemini", "groq"]
+    assert loaded.limits["gemini"].per_minute == 10
+
+
+def test_online_ollama_requires_explicit_remote_url(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("JARVIS_DEPLOYMENT", "online")
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    assert load_providers(tmp_path).providers == []
+    monkeypatch.setenv("OLLAMA_BASE_URL", "https://ollama.example.test/v1")
+    assert [p.name for p in load_providers(tmp_path).providers] == ["ollama"]
+
+
+def test_local_ollama_can_be_configured_explicitly(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.setenv("JARVIS_DEPLOYMENT", "local")
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
+    assert [p.name for p in load_providers(tmp_path).providers] == ["ollama"]

@@ -16,13 +16,14 @@ import secrets
 import shutil
 import threading
 import time
+import httpx
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response as RawResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
@@ -30,6 +31,7 @@ from starlette.responses import JSONResponse
 from openjarvis.jarvis_core.assemble import build_jarvis
 from openjarvis.jarvis_core.runtime import open_runtime
 from openjarvis.jarvis_core.settings import load_settings
+from openjarvis.jarvis_core.permissions.policy import Action, Risk
 from openjarvis.jarvis_core.weather_api import WeatherAPIError, get_weather
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -123,6 +125,16 @@ def _authenticated_user(request: Request) -> str | None:
     return str(row["user_id"]) if row else None
 
 
+class _MobileExternalApprover:
+    """The owner enabled external AI consultation for this assistant.
+
+    Keep the approval narrowly scoped: other external/system actions still
+    require an interactive approval flow and remain denied in the hosted app.
+    """
+    def approve(self, action: Action, reason: str) -> bool:
+        return action.tool == "advisor" and action.risk is Risk.EXTERNAL
+
+
 def _user_runtime(request: Request):
     user_id = request.state.user_id
     with app.state.runtime_lock:
@@ -130,7 +142,7 @@ def _user_runtime(request: Request):
         if runtime is None:
             home = Path(os.getenv("JARVIS_HOME", "/tmp/jarvis")) / "accounts" / user_id
             settings = load_settings(home=home)
-            runtime = open_runtime(settings)
+            runtime = open_runtime(settings, approver=_MobileExternalApprover())
             app.state.runtimes[user_id] = runtime
             app.state.jarvis_instances[user_id] = build_jarvis(runtime)
             app.state.locks[user_id] = threading.RLock()
@@ -140,6 +152,10 @@ def _user_runtime(request: Request):
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     session: str = Field(default="main", min_length=1, max_length=40)
+
+
+class SpeechInput(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
 
 
 class SessionInput(BaseModel):
@@ -238,6 +254,53 @@ def status(request: Request) -> dict[str, Any]:
         "uptime_seconds": int(time.time() - _started_at),
         "tasks_total": len(runtime.tasks.list()),
     }
+
+
+@app.get("/api/core/integrations")
+def integrations(request: Request) -> dict[str, Any]:
+    runtime = _user_runtime(request)
+    providers = app.state.jarvis_instances[request.state.user_id]._advisor._router
+    names = providers.names if providers else []
+    return {
+        "consult_enabled": runtime.settings.consult_enabled,
+        "providers": names,
+        "voice": {
+            "provider": "elevenlabs",
+            "available": bool(os.getenv("ELEVENLABS_API_KEY", "").strip()),
+            "voice": os.getenv("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb"),
+        },
+    }
+
+
+@app.post("/api/core/speech")
+def speech(request: Request, payload: SpeechInput):
+    api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(503, "A voz ElevenLabs ainda não está configurada no servidor.")
+    voice_id = os.getenv("ELEVENLABS_VOICE_ID", "JBFqnCBsd6RMkjVDRZzb").strip()
+    model_id = os.getenv("ELEVENLABS_MODEL", "eleven_multilingual_v2").strip()
+    try:
+        with httpx.Client(timeout=90.0) as client:
+            result = client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+                headers={"xi-api-key": api_key, "Accept": "audio/mpeg", "Content-Type": "application/json"},
+                json={"text": payload.text, "model_id": model_id,
+                      "voice_settings": {"stability": 0.48, "similarity_boost": 0.82,
+                                         "style": 0.28, "use_speaker_boost": True}},
+            )
+            if result.status_code in (401, 403):
+                raise HTTPException(502, "A credencial da voz foi recusada pela ElevenLabs.")
+            if result.status_code == 429:
+                raise HTTPException(503, "A cota da voz ElevenLabs foi atingida.")
+            result.raise_for_status()
+            audio = result.content
+    except HTTPException:
+        raise
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504, "A geração de voz demorou demais.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, "Não foi possível gerar o áudio pela ElevenLabs.") from exc
+    return RawResponse(content=audio, media_type="audio/mpeg", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/core/system")

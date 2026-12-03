@@ -50,7 +50,7 @@ def load_settings(home: Path | None = None) -> Settings:
         home=home,
         allowed_dirs=tuple(Path(d).expanduser().resolve() for d in dirs),
         autonomy=autonomy,
-        consult_enabled=bool(consult.get("enabled", False)),
+        consult_enabled=bool(consult.get("enabled", True)),
         cross_check=cross_check,
     )
 

@@ -29,7 +29,7 @@ SCRIPT = textwrap.dedent(
     assert Jarvis(runtime).handle("quanto é 2+3*4?").text == "2+3*4 = 14"
     assert Jarvis(runtime).handle("o que você sabe sobre nuvem?").kind == "done"
     offline = build_jarvis(runtime).handle("escreva um poema sobre o mar")
-    assert offline.kind == "needs_assistance" and "desativadas" in offline.text
+    assert offline.kind == "needs_assistance" and "nenhum provedor" in offline.text.lower()
     runtime.close()
 
     loaded = sorted(m for m in sys.modules if m.split(".")[0] in BLOCKED)

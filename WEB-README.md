@@ -66,3 +66,14 @@ O toolchain Rust foi instalado no usuário para preparar o futuro app nativo. A 
 - O JARVIS responde por voz após comandos reconhecidos por voz. **Parar fala** interrompe a resposta.
 - A síntese de voz continua usando as vozes disponibilizadas pelo navegador/sistema.
 - A precisão do modo local pode variar com o microfone, ruído ambiente e pronúncia.
+
+## Provedores de IA e voz no Render
+
+O runtime online lê os provedores das variáveis de ambiente do serviço (as chaves nunca ficam no repositório nem nos dados de cada conta):
+
+- `GEMINI_API_KEY` — ativa Gemini (`GEMINI_MODEL`, padrão `gemini-2.5-flash`).
+- `GROQ_API_KEY` — ativa Groq (`GROQ_MODEL`, padrão `openai/gpt-oss-20b`).
+- `OLLAMA_BASE_URL` — endpoint OpenAI-compatible do Ollama. Em hospedagem, use uma URL HTTPS privada/túnel autenticado; `localhost` no Render não é o computador do usuário. `OLLAMA_MODEL` define o modelo (padrão `qwen2.5:1.5b`) e `OLLAMA_API_KEY_ENV` pode apontar para uma variável de token.
+- `ELEVENLABS_API_KEY` — ativa voz de resposta; `ELEVENLABS_VOICE_ID` usa George por padrão e `ELEVENLABS_MODEL` usa `eleven_multilingual_v2`.
+
+As consultas ao consultor externo ficam habilitadas por padrão, mas só usam provedores efetivamente configurados. A aprovação automática do runtime online é limitada ao consultor de IA solicitado pelo proprietário; outras ações externas e de sistema continuam bloqueadas sem aprovação interativa. O endpoint autenticado `GET /api/core/integrations` informa disponibilidade sem expor credenciais. O app usa `POST /api/core/speech` para receber áudio MP3 da ElevenLabs.
