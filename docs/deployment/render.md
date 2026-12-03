@@ -1,45 +1,39 @@
 # Deploy on Render
 
-The repository's `render.yaml` is a minimal Render Blueprint for the
-OpenJarvis API server. It builds `deploy/docker/Dockerfile`, binds the server to
-Render's default web-service port (`10000`), and uses OpenAI's `gpt-4o-mini`
-through the cloud engine.
+This repository's Render Blueprint deploys the JARVIS Command Center: the FastAPI
+backend and the web interface served by the same application.
 
 ## Create the service
 
-1. Open Render's **New Blueprint Instance** flow and select your OpenJarvis
-   fork.
-2. Provide `OPENAI_API_KEY` when Render asks for the Blueprint secret.
-3. Apply the Blueprint and wait for `/health` to become healthy.
-4. Retrieve the generated `OPENJARVIS_API_KEY` from the Render dashboard and
-   send it as `Authorization: Bearer <key>` with API requests.
+1. Open Render's **New Blueprint** flow and connect the GitHub repository
+   containing this project.
+2. Select the `main` branch and apply the Blueprint.
+3. Render installs the lightweight web dependencies, installs this project
+   without pulling optional AI/desktop packages, and starts Uvicorn using the
+   platform-provided `PORT`.
+4. Wait for the `/health` health check to pass.
+5. In the Render service's **Environment** page, retrieve the generated
+   `JARVIS_WEB_PASSWORD`. The HTTP Basic username is `jarvis`.
 
-The Blueprint pins both the `PORT` environment variable and the server's
-`--port` argument to `10000`. Render's Docker command does not expand `$PORT`,
-so if you customize the service port, update both values in `render.yaml`.
+The Blueprint generates a password automatically. Do not commit credentials
+or paste them into source files. The health endpoint is public; the web UI and
+API require HTTP Basic authentication.
 
-The Blueprint deliberately requires one provider key. Render treats every
-`sync: false` environment variable as an input during initial creation, so
-listing every optional cloud provider would incorrectly require credentials
-for all of them. To use another provider, install its corresponding OpenJarvis
-inference extra in the image, change `--model` to a model that provider serves,
-and replace the secret in your own Blueprint.
+## AI providers
 
-## Storage and free-instance limits
+The web service can start without an AI provider, but chat responses require a
+provider configured in `$JARVIS_HOME/providers.toml` and its API key supplied
+as a Render environment secret. Configure a provider supported by
+`openjarvis.jarvis_core.providers`; never put the key in the repository.
+The Render Blueprint intentionally does not assume which provider or key the
+owner wants to use.
 
-!!! warning "Free instances do not preserve OpenJarvis data"
-    Render's free web-service filesystem is ephemeral. Everything written to
-    `/home/openjarvis/.openjarvis` — including configuration, credentials,
-    connector tokens, local databases, and learned state — is lost whenever
-    the service restarts, spins down, or redeploys. Free instances also spin
-    down after periods without inbound traffic and are not suitable for
-    production or durable personal-assistant state.
+## Free-tier limitations
 
-For durable state, upgrade the service to a paid instance and attach a
-persistent disk at `/home/openjarvis/.openjarvis`, or configure the relevant
-feature to use an external managed datastore. Only data below a persistent
-disk's mount path survives a restart; attaching a disk elsewhere does not
-preserve the default OpenJarvis home.
-
-The Blueprint intentionally does not declare a disk because Render does not
-support persistent disks on free services.
+Render's free web services spin down after inactivity and may take about a
+minute to wake. Their filesystem is ephemeral: data written to
+`$JARVIS_HOME`, including the SQLite database, history, tasks, and provider
+configuration, can be lost after a restart, spin-down, or redeploy. The
+Blueprint uses `/tmp/jarvis` for runtime state, so treat this deployment as a
+temporary demo, not durable storage. Do not store important personal data or
+credentials in the free instance.
