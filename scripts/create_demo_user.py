@@ -9,8 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from openjarvis.jarvis_core.web import _auth_connection, _password_hash  # noqa: E402
 
-USERNAME = os.getenv("JARVIS_DEMO_USERNAME", "jarvis_teste")
-PASSWORD = os.getenv("JARVIS_DEMO_PASSWORD", "JARVIS-IFSP-Teste-2026")
+USERNAME = os.getenv("JARVIS_DEMO_USERNAME", "jarvis_full_teste")
+PASSWORD = os.getenv("JARVIS_DEMO_PASSWORD", "JARVIS-FullTest-2026!")
 
 with _auth_connection() as conn:
     row = conn.execute("SELECT id FROM users WHERE username=? COLLATE NOCASE", (USERNAME,)).fetchone()
