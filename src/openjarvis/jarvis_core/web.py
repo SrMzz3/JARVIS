@@ -30,6 +30,7 @@ from starlette.responses import JSONResponse
 from openjarvis.jarvis_core.assemble import build_jarvis
 from openjarvis.jarvis_core.runtime import open_runtime
 from openjarvis.jarvis_core.settings import load_settings
+from openjarvis.jarvis_core.weather_api import WeatherAPIError, get_weather
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 WEB_DIR = PROJECT_ROOT / "web"
@@ -212,6 +213,17 @@ async def protect_remote_access(request, call_next):
 @app.get("/health")
 def health() -> dict[str, bool]:
     return {"ok": True}
+
+
+@app.get("/api/external/weather")
+def external_weather(request: Request, city: str = "Campos do Jordão") -> dict[str, Any]:
+    """Consulta o serviço externo pelo backend Python, usando requests."""
+    try:
+        return get_weather(city)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except WeatherAPIError as exc:
+        raise HTTPException(502, str(exc)) from exc
 
 
 @app.get("/api/core/status")
