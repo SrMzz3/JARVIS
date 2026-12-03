@@ -6,8 +6,8 @@ and should only be deployed behind the platform's HTTPS termination.
 from __future__ import annotations
 
 import argparse
-import base64
-import binascii
+import hashlib
+import hmac
 import os
 import platform
 import re
@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.responses import JSONResponse
@@ -40,6 +40,30 @@ if DEPLOYMENT_MODE not in {"local", "online"}:
     raise RuntimeError("JARVIS_DEPLOYMENT deve ser 'local' ou 'online'.")
 if DEPLOYMENT_MODE == "online" and not WEB_PASSWORD:
     raise RuntimeError("Defina JARVIS_WEB_PASSWORD antes de expor o JARVIS na Internet.")
+
+
+class LoginInput(BaseModel):
+    username: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=1, max_length=512)
+    remember: bool = False
+
+
+def _session_signature(expires_at: int) -> str:
+    key = hashlib.sha256((WEB_PASSWORD + ':jarvis-session-v1').encode()).digest()
+    message = f'{WEB_USERNAME}:{expires_at}'.encode()
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def _valid_session(request) -> bool:
+    value = request.cookies.get('jarvis_session', '')
+    try:
+        expires_raw, signature = value.split('.', 1)
+        expires_at = int(expires_raw)
+    except (ValueError, TypeError):
+        return False
+    if expires_at < int(time.time()):
+        return False
+    return secrets.compare_digest(signature, _session_signature(expires_at))
 
 
 class ChatInput(BaseModel):
@@ -99,27 +123,16 @@ app = FastAPI(
 
 @app.middleware("http")
 async def protect_remote_access(request, call_next):
-    """Require browser-compatible HTTP Basic auth whenever a password is set."""
-    if request.url.path == "/health" or not WEB_PASSWORD:
+    """Protect the app with a signed, HttpOnly browser session."""
+    path = request.url.path
+    if path == "/health" or path == "/login" or path == "/auth/login" or path == "/auth/logout" or path.startswith("/assets/") or not WEB_PASSWORD:
         return await call_next(request)
 
-    authorization = request.headers.get("authorization", "")
-    valid = False
-    if authorization.startswith("Basic "):
-        try:
-            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
-            username, separator, password = decoded.partition(":")
-            valid = bool(separator) and secrets.compare_digest(username, WEB_USERNAME)
-            valid = valid and secrets.compare_digest(password, WEB_PASSWORD)
-        except (binascii.Error, UnicodeDecodeError, ValueError):
-            valid = False
-
-    if not valid:
-        return JSONResponse(
-            {"detail": "Autenticação necessária."},
-            status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="JARVIS Command Center"'},
-        )
+    authenticated = _valid_session(request)
+    if not authenticated:
+        if path == "/" or path.endswith(".html"):
+            return RedirectResponse("/login", status_code=303)
+        return JSONResponse({"detail": "Autenticação necessária."}, status_code=401)
     return await call_next(request)
 
 
@@ -267,6 +280,42 @@ def resume(payload: SessionInput) -> dict[str, Any]:
             for item in outcomes
         ]
     }
+
+
+@app.get("/login")
+def login_page(request: Request):
+    if _valid_session(request):
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(WEB_DIR / "login.html")
+
+
+@app.post("/auth/login")
+def create_login(payload: LoginInput):
+    username_ok = secrets.compare_digest(payload.username, WEB_USERNAME)
+    password_ok = secrets.compare_digest(payload.password, WEB_PASSWORD)
+    if not (username_ok and password_ok):
+        raise HTTPException(401, "Usuário ou senha incorretos.")
+    lifetime = 60 * 60 * 24 * 30 if payload.remember else 60 * 60 * 12
+    expires_at = int(time.time()) + lifetime
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        "jarvis_session",
+        f"{expires_at}.{_session_signature(expires_at)}",
+        max_age=lifetime if payload.remember else None,
+        expires=expires_at if payload.remember else None,
+        httponly=True,
+        secure=DEPLOYMENT_MODE == "online",
+        samesite="lax",
+        path="/",
+    )
+    return response
+
+
+@app.post("/auth/logout")
+def logout():
+    response = JSONResponse({"ok": True})
+    response.delete_cookie("jarvis_session", path="/", secure=DEPLOYMENT_MODE == "online", httponly=True, samesite="lax")
+    return response
 
 
 @app.get("/")

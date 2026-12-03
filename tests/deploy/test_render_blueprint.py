@@ -48,4 +48,4 @@ def test_render_uses_ephemeral_runtime_home_and_documents_limits() -> None:
     docs = DOC.read_text(encoding="utf-8").lower()
     assert "ephemeral" in docs
     assert "providers.toml" in docs
-    assert "basic authentication" in docs
+    assert "browser session" in docs and "httponly" in docs

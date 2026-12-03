@@ -285,3 +285,17 @@ $("#refresh-button").addEventListener("click", () => refreshAll().then(() => toa
 $("#activity-refresh").addEventListener("click", () => loadTasks().then(() => toast("Atividades atualizadas.")));
 refreshAll();
 window.setInterval(() => { loadStatus(); loadSystem().catch(() => {}); }, 15000);
+
+
+// End the authenticated browser session without exposing credentials to the client.
+const logoutButton = document.querySelector("#logout-button");
+if (logoutButton) logoutButton.addEventListener("click", async () => {
+  logoutButton.disabled = true;
+  try {
+    await fetch("/auth/logout", {method: "POST"});
+    window.location.replace("/login");
+  } catch {
+    logoutButton.disabled = false;
+    toast("Não foi possível encerrar a sessão.");
+  }
+});

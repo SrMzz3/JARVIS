@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070d18">
+  <meta name="description" content="Acesso privado ao JARVIS Command Center.">
+  <title>JARVIS · Acesso</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/login.css">
+  <script src="/assets/login.js" defer></script>
+</head>
+<body>
+  <div class="login-noise"></div><div class="login-glow glow-a"></div><div class="login-glow glow-b"></div>
+  <main class="login-layout">
+    <section class="login-branding">
+      <div class="brand-lockup"><span class="brand-emblem"><i></i></span><span><b>J.A.R.V.I.S.</b><small>PERSONAL INTELLIGENCE</small></span></div>
+      <div class="brand-copy"><span class="overline">COMMAND CENTER · SECURE ACCESS</span><h1>Uma interface.<br><em>Controle total.</em></h1><p>Seu espaço pessoal de inteligência está protegido. Autentique-se para estabelecer uma conexão segura com o núcleo.</p></div>
+      <div class="system-status"><span class="status-pulse"></span><span>GATEWAY ONLINE</span><i></i><span>ENCRYPTED SESSION</span></div>
+      <div class="brand-coordinate">JCV-01 <span>·</span> PRIVATE INSTANCE</div>
+    </section>
+    <section class="login-side">
+      <div class="login-card">
+        <div class="card-orbit"><span class="orbit-ring ring-one"></span><span class="orbit-ring ring-two"></span><span class="login-orb"><i></i></span></div>
+        <div class="card-heading"><span class="overline">IDENTIFICAÇÃO DO OPERADOR</span><h2>Bem-vindo de volta.</h2><p>Informe suas credenciais para continuar.</p></div>
+        <form id="login-form" autocomplete="on">
+          <label for="username">NOME DE USUÁRIO</label>
+          <div class="field-wrap"><span class="field-icon">⌁</span><input id="username" name="username" type="text" autocomplete="username" placeholder="Seu usuário" required autofocus></div>
+          <label for="password">SENHA DE ACESSO</label>
+          <div class="field-wrap"><span class="field-icon">◇</span><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Sua senha" required><button class="reveal" type="button" id="reveal-password" aria-label="Mostrar senha">◉</button></div>
+          <label class="remember"><input id="remember" type="checkbox"><span class="checkmark"></span><span>Manter conectado neste dispositivo</span></label>
+          <p class="login-error" id="login-error" role="alert" aria-live="polite"></p>
+          <button class="login-submit" id="login-submit" type="submit"><span>INICIAR SESSÃO</span><b>↗</b></button>
+        </form>
+        <div class="card-foot"><span class="lock-icon">◇</span> CONEXÃO PROTEGIDA <i></i> JARVIS CORE</div>
+      </div>
+      <footer class="login-footer">ACESSO RESTRITO <span>·</span> USO PESSOAL</footer>
+    </section>
+  </main>
+</body>
+</html>

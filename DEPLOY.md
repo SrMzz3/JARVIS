@@ -5,7 +5,7 @@ Este repositório guarda o código-fonte. O GitHub não executa o backend Python
 ## Modos
 
 - **Local:** `JARVIS_DEPLOYMENT=local` (padrão). Continua limitado a `127.0.0.1` e usa os recursos do computador onde roda.
-- **Online:** `JARVIS_DEPLOYMENT=online`. Exige `JARVIS_WEB_PASSWORD` e protege o painel e a API com HTTP Basic Auth. O endpoint `/health` fica público apenas para health checks.
+- **Online:** `JARVIS_DEPLOYMENT=online`. Exige `JARVIS_WEB_PASSWORD` e protege o painel e a API com uma sessão assinada em cookie HttpOnly, criada pela tela de login. O endpoint `/health` fica público apenas para health checks.
 
 O modo online executa no servidor remoto. Ele não ganha acesso ao computador físico do usuário, aos programas instalados nele ou ao Ollama que roda no PC. Microfone e saída de voz continuam sendo recursos do navegador; inferência online precisa de um provedor configurado.
 

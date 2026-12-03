@@ -13,11 +13,11 @@ backend and the web interface served by the same application.
    platform-provided `PORT`.
 4. Wait for the `/health` health check to pass.
 5. In the Render service's **Environment** page, retrieve the generated
-   `JARVIS_WEB_PASSWORD`. The HTTP Basic username is `jarvis`.
+   `JARVIS_WEB_PASSWORD`. The login username is `jarvis`; the password is the generated `JARVIS_WEB_PASSWORD` value.
 
 The Blueprint generates a password automatically. Do not commit credentials
 or paste them into source files. The health endpoint is public; the web UI and
-API require HTTP Basic authentication.
+API routes require an authenticated browser session. The login screen issues a signed, HttpOnly cookie; “Manter conectado” keeps it valid for 30 days, while a normal session expires after 12 hours. The public `/health` endpoint remains available for platform health checks.
 
 ## AI providers
 
