@@ -571,7 +571,11 @@ def zoom_meetings(request: Request, limit: int = 20) -> dict[str, Any]:
 
 @app.get("/api/core/modules")
 def modules(request: Request) -> dict[str, Any]:
-    """Report module availability without pretending external services are connected."""
+    """Report module availability using this account's real connection state."""
+    states = {item["id"]: item for item in connections(request)["items"]}
+    def state(provider: str) -> str:
+        item = states[provider]
+        return "connected" if item["connected"] else ("available" if item["configured"] else "planned")
     return {
         "items": [
             {"id": "core", "name": "Núcleo JARVIS", "group": "Sistema", "status": "online",
@@ -587,24 +591,30 @@ def modules(request: Request) -> dict[str, Any]:
             {"id": "self_code", "name": "Autoinspeção de código", "group": "Desenvolvimento", "status": "available",
              "description": "Pesquisa e leitura controlada dos arquivos do próprio projeto JARVIS.",
              "detail": "Somente leitura; limitado ao checkout do projeto. Não altera arquivos nem acessa segredos."},
-            {"id": "github", "name": "GitHub", "group": "Desenvolvimento", "status": "planned",
-             "description": "Consultar repositórios, issues, commits e preparar alterações.",
-             "detail": "Integração ainda não conectada ao runtime local."},
+            {"id": "github", "name": "GitHub", "group": "Desenvolvimento", "status": state("github"),
+             "description": "Consultar repositórios e atividade autorizada.",
+             "detail": "Conectado à conta autorizada." if state("github") == "connected" else "Configure OAuth do GitHub para ativar."},
             {"id": "vscode", "name": "VS Code", "group": "Desenvolvimento", "status": "planned",
              "description": "Analisar projetos, localizar erros e auxiliar no desenvolvimento.",
              "detail": "Integração ainda não conectada ao runtime local."},
-            {"id": "gmail", "name": "Gmail", "group": "Comunicação", "status": "planned",
-             "description": "Organizar e resumir mensagens e preparar rascunhos.",
-             "detail": "OAuth não configurado; nenhum e-mail é acessado ou enviado."},
-            {"id": "whatsapp", "name": "WhatsApp", "group": "Comunicação", "status": "planned",
-             "description": "Preparar respostas e trabalhar com canais oficialmente autorizados.",
-             "detail": "Canal não conectado; nenhum envio é realizado."},
+            {"id": "gmail", "name": "Gmail", "group": "Comunicação", "status": state("google"),
+             "description": "Consultar mensagens da caixa de entrada autorizada.",
+             "detail": "Conta Google conectada." if state("google") == "connected" else "Conecte uma conta Google para ativar."},
+            {"id": "gcalendar", "name": "Google Calendar / Meet", "group": "Produtividade", "status": state("google"),
+             "description": "Consultar agenda; permissões Google Meet solicitadas no OAuth.",
+             "detail": "Agenda Google conectada." if state("google") == "connected" else "Conecte uma conta Google para ativar."},
+            {"id": "zoom", "name": "Zoom", "group": "Produtividade", "status": state("zoom"),
+             "description": "Consultar reuniões futuras da conta autorizada.",
+             "detail": "Conta Zoom conectada." if state("zoom") == "connected" else "Configure OAuth do Zoom para ativar."},
+            {"id": "whatsapp", "name": "WhatsApp Business", "group": "Comunicação", "status": state("whatsapp"),
+             "description": "Conexão OAuth da Meta; mensageria requer Phone Number ID e webhook.",
+             "detail": "Autorização Meta concluída; configure o número Business e webhook para mensageria." if state("whatsapp") == "connected" else "Configure OAuth e uma conta WhatsApp Business."},
             {"id": "games", "name": "Jogos", "group": "Entretenimento", "status": "planned",
              "description": "Consultar informações e estatísticas por fontes compatíveis.",
              "detail": "Fontes externas ainda não configuradas."},
-            {"id": "internet", "name": "Internet", "group": "Pesquisa", "status": "planned",
+            {"id": "internet", "name": "Internet", "group": "Pesquisa", "status": "available",
              "description": "Pesquisar, comparar fontes e apresentar referências.",
-             "detail": "Pesquisa web ainda não integrada ao runtime autoral."},
+             "detail": "Pesquisa web integrada ao núcleo JARVIS."},
         ]
     }
 
