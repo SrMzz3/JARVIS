@@ -76,3 +76,5 @@ body{background:radial-gradient(ellipse at 68% -20%,rgba(33,104,160,.13),transpa
 .nav-item:hover{transform:translateX(3px)}
 .login-submit:hover{box-shadow:0 0 26px #35c9ed35}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+.module-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}.module-action{border:1px solid rgba(93,190,218,.38);border-radius:7px;background:rgba(33,105,132,.16);color:#9eddeb;padding:8px 10px;font:700 8px inherit;letter-spacing:.08em;cursor:pointer}.module-action:hover{border-color:rgba(111,224,248,.8);background:rgba(33,105,132,.28)}.module-action.secondary{border-color:rgba(151,126,255,.4);color:#c2b8ff}.module-result{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;margin:12px 0 0;padding:11px;border:1px solid var(--line);border-radius:8px;background:rgba(4,12,24,.65);color:#b8cbd8;font-size:9px;line-height:1.6}
