@@ -94,8 +94,8 @@ async function loadModules() {
   const grid = $("#module-grid");
   if (!grid) return;
   grid.replaceChildren();
-  const icons = {core:"✧",computer:"⌘",voice:"◖",github:"⌂",vscode:"⌘",gmail:"✉",whatsapp:"◌",games:"◇",internet:"◎"};
-  const labels = {online:"OPERACIONAL",local:"ACESSO LOCAL",available:"DISPONÍVEL",planned:"PLANEJADO"};
+  const icons = {core:"✧",computer:"⌘",voice:"◖",github:"⌂",vscode:"⌘",gmail:"✉",gcalendar:"◷",zoom:"◉",whatsapp:"◌",games:"◇",internet:"◎",weather:"☼"};
+  const labels = {online:"OPERACIONAL",local:"ACESSO LOCAL",available:"DISPONÍVEL",connected:"CONECTADO",planned:"CONFIGURAÇÃO PENDENTE"};
   data.items.forEach(module => {
     const card = document.createElement("article");
     card.className = "module-card";
@@ -105,7 +105,7 @@ async function loadModules() {
     icon.className = "module-icon";
     icon.textContent = icons[module.id] || "◈";
     const state = document.createElement("span");
-    state.className = "state-label " + (["online","local","available"].includes(module.status) ? "state-local" : "state-off");
+    state.className = "state-label " + (["online","local","available","connected"].includes(module.status) ? "state-local" : "state-off");
     state.textContent = labels[module.status] || module.status.toUpperCase();
     top.append(icon, state);
     const group = document.createElement("div");
@@ -118,8 +118,54 @@ async function loadModules() {
     const detail = document.createElement("small");
     detail.textContent = module.detail;
     card.append(top, group, title, description, detail);
+    const actions = document.createElement("div"); actions.className = "module-actions";
+    const providers = {gmail:"google",gcalendar:"google",github:"github",zoom:"zoom",whatsapp:"whatsapp"};
+    if (providers[module.id]) {
+      const action = document.createElement("button"); action.className = "module-action";
+      action.textContent = module.status === "connected" ? "ABRIR SERVIÇO" : "CONECTAR CONTA";
+      action.addEventListener("click", () => openModule(module.id, providers[module.id], module.status === "connected", card));
+      actions.append(action);
+      if (module.id === "gcalendar" && module.status === "connected") {
+        const meet = document.createElement("button"); meet.className = "module-action secondary"; meet.textContent = "CRIAR LINK MEET";
+        meet.addEventListener("click", async () => { try { const result = await api("/api/core/meet/create", {method:"POST",body:"{}"}); showModuleResult(card, "GOOGLE MEET", result.meeting_uri || "Link não retornado."); } catch(e) { toast(e.message); } });
+        actions.append(meet);
+      }
+    } else if (module.id === "internet") {
+      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "PESQUISAR NA WEB";
+      action.addEventListener("click", async () => { const q = window.prompt("O que devo pesquisar?"); if (!q) return; try { const result = await api("/api/core/search?q="+encodeURIComponent(q)); showModuleResult(card, "PESQUISA · "+q, result.results); } catch(e) { toast(e.message); } });
+      actions.append(action);
+    } else if (module.id === "weather") {
+      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "CONSULTAR CLIMA";
+      action.addEventListener("click", async () => { const city = window.prompt("Qual cidade?", "Campos do Jordão"); if (!city) return; try { const result = await api("/api/external/weather?city="+encodeURIComponent(city)); showModuleResult(card, "CLIMA · "+city, JSON.stringify(result, null, 2)); } catch(e) { toast(e.message); } });
+      actions.append(action);
+    }
+    if (actions.childElementCount) card.append(actions);
     grid.append(card);
   });
+}
+function showModuleResult(card, title, text) {
+  let result = card.querySelector(".module-result");
+  if (!result) { result = document.createElement("pre"); result.className = "module-result"; card.append(result); }
+  result.textContent = title + "\n\n" + String(text || "Nenhum resultado.");
+}
+async function openModule(id, provider, connected, card) {
+  try {
+    if (!connected) {
+      const auth = await api("/api/core/oauth/"+provider+"/authorize");
+      window.location.assign(auth.authorization_url);
+      return;
+    }
+    if (id === "whatsapp") {
+      const to = window.prompt("Número do destinatário com código do país:"); if (!to) return;
+      const text = window.prompt("Mensagem a enviar:"); if (!text) return;
+      if (!window.confirm("Confirmar envio desta mensagem pelo WhatsApp Business?\n\n"+text)) return;
+      await api("/api/core/whatsapp/messages", {method:"POST",body:JSON.stringify({to,text})});
+      toast("Mensagem enviada pela WhatsApp Business Platform."); return;
+    }
+    const paths = {gmail:"/api/core/gmail/messages?query=in%3Ainbox&limit=10",gcalendar:"/api/core/calendar/events?limit=20",github:"/api/core/github/repos?limit=20",zoom:"/api/core/zoom/meetings?limit=20"};
+    const data = await api(paths[id]);
+    showModuleResult(card, "DADOS · "+id.toUpperCase(), JSON.stringify(data.items || [], null, 2));
+  } catch (error) { toast(error.message); }
 }
 async function loadHistory() {
   const data = await api("/api/core/history?session=" + SESSION + "&limit=100");

@@ -653,6 +653,9 @@ def modules(request: Request) -> dict[str, Any]:
             {"id": "internet", "name": "Internet", "group": "Pesquisa", "status": "available",
              "description": "Pesquisar, comparar fontes e apresentar referências.",
              "detail": "Pesquisa web integrada ao núcleo JARVIS."},
+            {"id": "weather", "name": "Clima", "group": "Informação", "status": "available",
+             "description": "Consultar condições atuais e previsão meteorológica.",
+             "detail": "Consulta integrada ao serviço Open-Meteo."},
         ]
     }
 
