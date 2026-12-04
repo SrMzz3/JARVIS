@@ -29,7 +29,7 @@ class Advisor:
         self._cross_check = cross_check
         self._consented = False
 
-    def help(self, question: str, reason: str = "unknown_intent") -> Response:
+    def help(self, question: str, reason: str = "unknown_intent", context=()) -> Response:
         known = self._from_knowledge(question)
         if known:
             return Response("done", known)
@@ -38,7 +38,18 @@ class Advisor:
             return Response("needs_assistance", f"{NEEDS_HELP} {unavailable}")
         if not self._permitted():
             return Response("needs_assistance", f"{NEEDS_HELP} Você não autorizou consultar uma IA externa.")
-        return self._consult(question, reason)
+        transcript = [f"{item.role}: {item.text}" for item in context[-10:]]
+        prompt = question
+        if transcript:
+            prompt = (
+                "Você é o JARVIS, assistente pessoal. Responda em português natural. "
+                "Use o histórico abaixo para entender referências e perguntas de continuação. "
+                "Não invente fatos que não estejam no histórico; se faltar contexto, pergunte. "
+                "Não mencione nomes de provedores, APIs ou detalhes internos.\n\n"
+                "HISTÓRICO RECENTE:\n" + "\n".join(transcript) +
+                "\n\nMENSAGEM ATUAL:\n" + question
+            )
+        return self._consult(question, reason, prompt=prompt)
 
     def _why_unavailable(self) -> str | None:
         if not self._enabled:
@@ -55,10 +66,10 @@ class Advisor:
         self._consented = self._rt.gate.check(action).allowed
         return self._consented
 
-    def _consult(self, question: str, reason: str) -> Response:
+    def _consult(self, question: str, reason: str, prompt: str | None = None) -> Response:
         ledger = self._router.ledger
         try:
-            answers = self._router.ask_many(question, self._cross_check)
+            answers = self._router.ask_many(prompt or question, self._cross_check)
         except NoProviderAvailable as err:
             for attempt in err.attempts:
                 ledger.log_consultation(reason, attempt.provider, False, attempt.detail, question)
@@ -102,11 +113,8 @@ def _agree(first: str, second: str) -> bool:
 
 def _compose(answers: list[Answer], ids: list[int]) -> str:
     if len(answers) == 1:
-        body = answers[0].text
-        note = f"(consultei {answers[0].provider}; resposta não verificada, guardada como proposta #{ids[0]})"
-        return f"{body}\n{note}"
-    parts = [f"{a.provider}: {a.text}" for a in answers]
-    verdict = "As respostas concordam no essencial." if _agree(answers[0].text, answers[1].text) \
-        else "As respostas divergem; confira antes de confiar."
-    tags = ", ".join(f"#{i}" for i in ids)
-    return "\n".join(parts) + f"\n({verdict} Guardadas como propostas {tags}, não verificadas.)"
+        return answers[0].text
+    if _agree(answers[0].text, answers[1].text):
+        return answers[0].text + "\n\nAs informações consultadas concordam no essencial."
+    return (answers[0].text + "\n\nAs informações consultadas divergem. "
+            "Vale conferir os detalhes antes de tomar uma decisão.")

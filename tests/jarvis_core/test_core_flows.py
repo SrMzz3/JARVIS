@@ -129,3 +129,24 @@ def test_command_line_one_shot(tmp_path, monkeypatch, capsys):
     assert main(["-c", "quanto é 1+1"]) == 0
     assert capsys.readouterr().out.strip() == "1+1 = 2"
     assert (tmp_path / "Jarvis").is_dir()
+
+
+def test_jarvis_recalls_previous_question_from_same_session(make_runtime):
+    rt = make_runtime()
+    j = jarvis(rt)
+    j.handle("qual é a capital da França?", session="chat_abc")
+    answer = j.handle("qual foi minha pergunta anterior?", session="chat_abc")
+    assert "qual é a capital da França?" in answer.text
+    assert "qual é a capital da França?" not in j.handle(
+        "qual foi minha pergunta anterior?", session="outra_conversa"
+    ).text
+
+
+def test_jarvis_does_not_mix_context_between_conversations(make_runtime):
+    rt = make_runtime()
+    j = jarvis(rt)
+    j.handle("minha primeira pergunta", session="one")
+    j.handle("minha segunda pergunta", session="two")
+    answer = j.handle("qual foi minha pergunta anterior?", session="one")
+    assert "minha primeira pergunta" in answer.text
+    assert "minha segunda pergunta" not in answer.text
