@@ -105,6 +105,10 @@ def _auth_connection():
         user_id TEXT NOT NULL, provider TEXT NOT NULL, token_ciphertext TEXT NOT NULL,
         connected_at INTEGER NOT NULL, PRIMARY KEY(user_id, provider)
       );
+      CREATE TABLE IF NOT EXISTS user_preferences (
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        theme TEXT NOT NULL DEFAULT 'orbital', updated_at INTEGER NOT NULL
+      );
     """)
     try:
         yield conn
@@ -238,6 +242,13 @@ class SpeechInput(BaseModel):
 
 class SessionInput(BaseModel):
     session: str = Field(default="main", min_length=1, max_length=40)
+
+
+class PreferencesInput(BaseModel):
+    theme: str = Field(default="orbital", min_length=1, max_length=24)
+
+
+THEMES = {"orbital", "violet", "emerald", "amber", "ruby", "ocean", "mono"}
 
 
 class WhatsAppMessageInput(BaseModel):
@@ -658,6 +669,25 @@ def modules(request: Request) -> dict[str, Any]:
              "detail": "Consulta integrada ao serviço Open-Meteo."},
         ]
     }
+
+
+@app.get("/api/core/preferences")
+def get_preferences(request: Request) -> dict[str, str]:
+    with _auth_connection() as conn:
+        row = conn.execute("SELECT theme FROM user_preferences WHERE user_id=?", (request.state.user_id,)).fetchone()
+    return {"theme": str(row["theme"]) if row and row["theme"] in THEMES else "orbital"}
+
+
+@app.put("/api/core/preferences")
+def update_preferences(request: Request, payload: PreferencesInput) -> dict[str, str]:
+    theme = payload.theme.strip().lower()
+    if theme not in THEMES:
+        raise HTTPException(400, "Paleta de cores inválida.")
+    with _auth_connection() as conn:
+        conn.execute("INSERT INTO user_preferences(user_id,theme,updated_at) VALUES(?,?,?) "
+                     "ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme, updated_at=excluded.updated_at",
+                     (request.state.user_id, theme, int(time.time())))
+    return {"theme": theme}
 
 
 @app.get("/api/core/sessions")

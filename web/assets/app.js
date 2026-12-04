@@ -7,6 +7,26 @@ let busy = false;
 let voiceReplyPending = false;
 let lastHistory = [];
 
+const THEMES = {
+  orbital:{gold:"#62d9ff",violet:"#8295ff",bg:"#090d17",panel:"#101827"},
+  violet:{gold:"#c4a3ff",violet:"#8e72df",bg:"#100b1b",panel:"#1b1430"},
+  emerald:{gold:"#6fe0b0",violet:"#75b9a0",bg:"#081610",panel:"#10251c"},
+  amber:{gold:"#f0c36b",violet:"#c58b55",bg:"#171108",panel:"#282012"},
+  ruby:{gold:"#ff8295",violet:"#c66b91",bg:"#190a12",panel:"#2b1420"},
+  ocean:{gold:"#68c9e8",violet:"#568fbf",bg:"#07131d",panel:"#102536"},
+  mono:{gold:"#d4dbe5",violet:"#8995a5",bg:"#0d1015",panel:"#1a2029"}
+};
+function applyTheme(name){
+  const theme=THEMES[name]||THEMES.orbital;
+  document.documentElement.dataset.theme=THEMES[name]?name:"orbital";
+  for(const [key,value] of Object.entries(theme)) document.documentElement.style.setProperty("--theme-"+key,value);
+  const selector=$("#theme-select"); if(selector) selector.value=THEMES[name]?name:"orbital";
+}
+async function loadTheme(){
+  try{const data=await api("/api/core/preferences");applyTheme(data.theme);}
+  catch{applyTheme("orbital");}
+}
+
 function escapeText(value) {
   return String(value ?? "");
 }
@@ -329,7 +349,10 @@ document.querySelectorAll(".nav-item").forEach(button => {
 });
 $("#refresh-button").addEventListener("click", () => refreshAll().then(() => toast("Painel atualizado.")));
 $("#activity-refresh").addEventListener("click", () => loadTasks().then(() => toast("Atividades atualizadas.")));
+loadTheme();
 refreshAll();
+const themeSelect=$("#theme-select");
+if(themeSelect) themeSelect.addEventListener("change",async()=>{try{const saved=await api("/api/core/preferences",{method:"PUT",body:JSON.stringify({theme:themeSelect.value})});applyTheme(saved.theme);toast("Paleta salva na sua conta.");}catch(error){toast(error.message);}});
 window.setInterval(() => { loadStatus(); loadSystem().catch(() => {}); }, 15000);
 
 

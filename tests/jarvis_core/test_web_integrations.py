@@ -68,3 +68,33 @@ def test_oauth_authorize_requires_server_credentials(tmp_path, monkeypatch):
         result = client.get("/api/core/oauth/google/authorize")
         assert result.status_code == 503
         assert "credenciais OAuth" in result.json()["detail"]
+
+
+def test_account_preferences_are_shared_and_persist_per_account(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    with TestClient(app) as mobile_client:
+        created = mobile_client.post("/auth/register", json={"username": "themeaccount", "password": "password-123"})
+        assert created.status_code == 200
+        assert mobile_client.get("/api/core/preferences").json() == {"theme": "orbital"}
+        updated = mobile_client.put("/api/core/preferences", json={"theme": "emerald"})
+        assert updated.status_code == 200
+        assert updated.json() == {"theme": "emerald"}
+        token = mobile_client.cookies.get("jarvis_session")
+
+    # A separate browser client can authenticate against the exact same account store.
+    with TestClient(app) as web_client:
+        logged_in = web_client.post("/auth/login", json={"username": "themeaccount", "password": "password-123"})
+        assert logged_in.status_code == 200
+        assert web_client.get("/api/core/preferences").json() == {"theme": "emerald"}
+        assert web_client.put("/api/core/preferences", json={"theme": "not-a-theme"}).status_code == 400
+
+
+def test_preferences_require_authentication(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    with TestClient(app) as client:
+        assert client.get("/api/core/preferences").status_code == 401
+        assert client.put("/api/core/preferences", json={"theme": "violet"}).status_code == 401
