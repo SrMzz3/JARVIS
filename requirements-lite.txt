@@ -9,3 +9,5 @@ tomlkit>=0.12
 tzdata>=2025.3
 websockets>=15.0.1
 cryptography>=43
+
+psycopg[binary]>=3.2,<4

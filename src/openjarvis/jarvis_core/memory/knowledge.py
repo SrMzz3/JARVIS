@@ -116,12 +116,12 @@ class Knowledge:
                 return self._review(fact.id, APPROVED)
             return fact
         with self._db.transaction() as conn:
-            fact_id = conn.execute(
-                "INSERT INTO knowledge (kind, text, norm, source, status, created_at,"
-                " updated_at, reviewed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (kind, text, norm, source, status, now, now,
-                 now if status == APPROVED else None),
-            ).lastrowid
+            sql = ("INSERT INTO knowledge (kind, text, norm, source, status, created_at,"
+                   " updated_at, reviewed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+            params = (kind, text, norm, source, status, now, now,
+                      now if status == APPROVED else None)
+            cursor = conn.execute(sql + (" RETURNING id" if self._db.is_postgres else ""), params)
+            fact_id = cursor.fetchone()["id"] if self._db.is_postgres else cursor.lastrowid
             self._fts_replace(conn, fact_id, text)
         return self._require(fact_id)
 

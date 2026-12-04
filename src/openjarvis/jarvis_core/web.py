@@ -82,6 +82,45 @@ def _auth_db_path() -> Path:
 
 @contextmanager
 def _auth_connection():
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url and DEPLOYMENT_MODE == "online":
+        raise HTTPException(503, "Configure DATABASE_URL para ativar o banco persistente do JARVIS.")
+    if database_url:
+        try:
+            import psycopg
+            from psycopg.rows import dict_row
+        except ImportError as exc:
+            raise RuntimeError("DATABASE_URL está configurada, mas psycopg não está instalado.") from exc
+        conn = psycopg.connect(database_url, connect_timeout=10, row_factory=dict_row)
+        try:
+            statements = [
+                "CREATE TABLE IF NOT EXISTS jarvis_users (id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL, created_at BIGINT NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS jarvis_sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES jarvis_users(id) ON DELETE CASCADE, expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL)",
+                "CREATE INDEX IF NOT EXISTS jarvis_sessions_user_id ON jarvis_sessions(user_id)",
+                "CREATE TABLE IF NOT EXISTS jarvis_oauth_states (state TEXT PRIMARY KEY, user_id TEXT NOT NULL, provider TEXT NOT NULL, expires_at BIGINT NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS jarvis_integrations (user_id TEXT NOT NULL, provider TEXT NOT NULL, token_ciphertext TEXT NOT NULL, connected_at BIGINT NOT NULL, PRIMARY KEY(user_id, provider))",
+                "CREATE TABLE IF NOT EXISTS jarvis_user_preferences (user_id TEXT PRIMARY KEY REFERENCES jarvis_users(id) ON DELETE CASCADE, theme TEXT NOT NULL DEFAULT 'orbital', updated_at BIGINT NOT NULL)",
+            ]
+            for statement in statements:
+                conn.execute(statement)
+            conn.commit()
+            class ConnectionAdapter:
+                def __init__(self, raw): self.raw = raw
+                def execute(self, sql, params=()):
+                    sql = sql.replace("users", "jarvis_users").replace("sessions", "jarvis_sessions").replace("oauth_states", "jarvis_oauth_states").replace("integrations", "jarvis_integrations").replace("user_preferences", "jarvis_user_preferences")
+                    sql = sql.replace("?", "%s").replace("COLLATE NOCASE", "")
+                    return self.raw.execute(sql, params)
+                def commit(self): self.raw.commit()
+                def rollback(self): self.raw.rollback()
+            yield ConnectionAdapter(conn)
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+        return
+
     path = _auth_db_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=15)
@@ -322,7 +361,24 @@ async def protect_remote_access(request, call_next):
 
 @app.get("/health")
 def health() -> dict[str, bool]:
+    # Keep Render's frequent liveness probes from waking Neon's scale-to-zero compute.
+    if DEPLOYMENT_MODE == "online" and not os.getenv("DATABASE_URL", "").strip():
+        raise HTTPException(503, "DATABASE_URL não configurada.")
     return {"ok": True}
+
+
+@app.get("/health/database")
+def database_health() -> dict[str, bool]:
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    if not database_url:
+        raise HTTPException(503, "DATABASE_URL não configurada.")
+    try:
+        import psycopg
+        with psycopg.connect(database_url, connect_timeout=5) as conn:
+            conn.execute("SELECT 1")
+        return {"ok": True, "database": True}
+    except Exception as exc:
+        raise HTTPException(503, "Banco de dados indisponível.") from exc
 
 
 @app.get("/api/external/weather")
@@ -759,14 +815,16 @@ def login_page(request: Request):
 
 @app.post("/auth/register")
 def register(payload: RegisterInput):
-    username = payload.username.strip()
+    username = payload.username.strip().lower()
     user_id = uuid.uuid4().hex
     now = int(time.time())
     try:
         with _auth_connection() as conn:
             conn.execute("INSERT INTO users(id, username, password_hash, created_at) VALUES (?, ?, ?, ?)",
                          (user_id, username, _password_hash(payload.password), now))
-    except sqlite3.IntegrityError:
+    except Exception as exc:
+        if not isinstance(exc, sqlite3.IntegrityError) and exc.__class__.__name__ != "UniqueViolation":
+            raise
         raise HTTPException(409, "Esse nome de usuário já está em uso.")
     response = JSONResponse({"ok": True})
     _issue_session(response, user_id, payload.remember)
@@ -776,7 +834,7 @@ def register(payload: RegisterInput):
 @app.post("/auth/login")
 def create_login(payload: LoginInput):
     with _auth_connection() as conn:
-        row = conn.execute("SELECT id, password_hash FROM users WHERE username=? COLLATE NOCASE",
+        row = conn.execute("SELECT id, password_hash FROM users WHERE LOWER(username)=LOWER(?)",
                            (payload.username.strip(),)).fetchone()
     if not row or not _password_valid(payload.password, row["password_hash"]):
         raise HTTPException(401, "Usuário ou senha incorretos.")

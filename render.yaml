@@ -16,6 +16,8 @@ services:
         value: online
       - key: JARVIS_HOME
         value: /tmp/jarvis
+      - key: DATABASE_URL
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY

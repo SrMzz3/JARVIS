@@ -21,10 +21,11 @@ class History:
 
     def append(self, session: str, role: str, text: str) -> int:
         with self._db.transaction() as conn:
-            cur = conn.execute(
-                "INSERT INTO history (ts, session, role, text) VALUES (?, ?, ?, ?)",
-                (time.time(), session, role, text),
-            )
+            sql = "INSERT INTO history (ts, session, role, text) VALUES (?, ?, ?, ?)"
+            if self._db.is_postgres:
+                sql += " RETURNING id"
+                return conn.execute(sql, (time.time(), session, role, text)).fetchone()["id"]
+            cur = conn.execute(sql, (time.time(), session, role, text))
             return cur.lastrowid
 
     def recent(self, session: str, limit: int = 20) -> list[Entry]:
