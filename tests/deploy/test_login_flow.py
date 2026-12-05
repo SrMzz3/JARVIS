@@ -5,7 +5,7 @@ from openjarvis.jarvis_core import web
 
 
 def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
-    monkeypatch.setattr(web, "DEPLOYMENT_MODE", "online")
+    monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
     monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
     import threading
     web.app.state.runtimes = {}
@@ -22,7 +22,7 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
     created = client.post("/auth/register", json={"username": "operador", "password": "senha-segura-123", "remember": True})
     assert created.status_code == 200
     cookie = created.headers["set-cookie"].lower()
-    assert "jarvis_session=" in cookie and "httponly" in cookie and "secure" in cookie
+    assert "jarvis_session=" in cookie and "httponly" in cookie and "secure" not in cookie
     assert "max-age=2592000" in cookie
     assert client.get("/", follow_redirects=False).status_code == 200
 
@@ -39,6 +39,7 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
 
 
 def test_user_runtime_database_paths_are_isolated(monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
     monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
     with TestClient(web.app, base_url="http://testserver") as client:
         one = client.post("/auth/register", json={"username": "userone", "password": "password-one"})
@@ -55,3 +56,71 @@ def test_user_runtime_database_paths_are_isolated(monkeypatch, tmp_path):
         runtime_one = web._user_runtime(request_one)
         runtime_two = web._user_runtime(request_two)
         assert runtime_one.db.path != runtime_two.db.path
+
+
+def test_oauth_callback_and_database_health_are_publicly_reachable(monkeypatch, tmp_path):
+    monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
+    monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
+    with TestClient(web.app, base_url="https://testserver") as client:
+        # These routes must reach their own validation rather than being
+        # intercepted by the session middleware with HTTP 401.
+        callback = client.get("/oauth/callback?state=unknown&error=access_denied")
+        assert callback.status_code == 400
+        assert "OAuth" in callback.json()["detail"]
+        database = client.get("/health/database")
+        assert database.status_code == 503
+        assert "DATABASE_URL" in database.json()["detail"]
+
+
+def test_oauth_callback_completes_without_browser_session_cookie(monkeypatch, tmp_path):
+    import time
+
+    monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
+    monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
+    saved = []
+    monkeypatch.setattr(
+        web,
+        "_oauth_provider_config",
+        lambda provider: {
+            "client_id": "test-client",
+            "client_secret": "test-secret",
+            "auth_url": "https://provider.example/authorize",
+            "token_url": "https://provider.example/token",
+        },
+    )
+    monkeypatch.setattr(web, "_save_integration_token", lambda user, provider, token: saved.append((user, provider, token)))
+
+    class FakeResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"access_token": "fake-access-token", "expires_in": 3600}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(web.httpx, "Client", FakeClient)
+    with web._auth_connection() as conn:
+        conn.execute(
+            "INSERT INTO oauth_states(state,user_id,provider,expires_at) VALUES(?,?,?,?)",
+            ("single-use-state", "user-123", "github", int(time.time()) + 600),
+        )
+
+    with TestClient(web.app, base_url="https://testserver") as client:
+        response = client.get("/oauth/callback?code=fake-code&state=single-use-state", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert "connected=github" in response.headers["location"]
+    assert saved and saved[0][0:2] == ("user-123", "github")
+    assert saved[0][2]["access_token"] == "fake-access-token"

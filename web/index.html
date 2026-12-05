@@ -2,89 +2,142 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090d17">
-  <meta name="description" content="JARVIS Command Center — seu assistente local.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060a11">
+  <meta name="description" content="JARVIS Command Center — seu assistente pessoal.">
   <title>JARVIS · Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/tokens.css">
   <link rel="stylesheet" href="/assets/styles.css">
   <script src="/assets/vendor/vosk.js" defer></script>
   <script src="/assets/app.js" defer></script>
   <script src="/assets/voice.js" defer></script>
+  <script src="/assets/core.js" defer></script>
 </head>
 <body>
-  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
-  <div class="shell">
-    <aside class="sidebar">
-      <a class="brand" href="/" aria-label="JARVIS início">
-        <span class="brand-mark"><span></span></span>
-        <span><b>J.A.R.V.I.S.</b><small>COMMAND CENTER</small></span>
-      </a>
-      <div class="nav-label">ESPAÇO DE TRABALHO</div>
-      <button class="nav-item active" data-view="chat"><span>◈</span> Conversa</button>
-      <button class="nav-item" data-view="activity"><span>⌁</span> Atividades</button>
-      <button class="nav-item" data-view="memory"><span>✧</span> Memória <em>CORE</em></button>
-      <button class="nav-item" data-view="modules"><span>⌘</span> Módulos</button>
-      <button class="nav-item" data-view="intelligence"><span>◉</span> Inteligência</button>
-      <div class="sidebar-bottom">
-        <div class="system-card">
-          <div class="system-card-head"><span class="live-dot"></span> NÚCLEO LOCAL</div>
-          <div class="system-card-title">JARVIS Core</div>
-          <div class="system-card-sub" id="sidebar-status">Verificando conexão…</div>
-          <div class="mini-line"><i></i></div>
-          <div class="system-card-foot"><span>PRIVACIDADE</span><b>LOCAL-FIRST</b></div>
-        </div>
-        <div class="profile"><div class="avatar">M</div><div><b>Operador</b><small>Dispositivo pessoal</small></div><span class="profile-dot"></span></div>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></symbol>
+    <symbol id="i-modules" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><path d="M17 13.5v7M13.5 17h7"/></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V6M12 18v2.5M3.5 12H6M18 12h2.5"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4M4 4v4h4M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4.5H8M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8.5 8.5 0 1 1 16 0M12 18l4-6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H10M15 8l4 4-4 4M19 12H9.5"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <nav class="rail" aria-label="Navegação principal">
+      <a class="brand" href="/" aria-label="JARVIS, início"><span class="brand-mark"><span></span></span><span class="brand-name">JARVIS</span></a>
+      <div class="rail-items">
+        <button class="nav-item active" data-view="chat"><svg class="ic"><use href="#i-chat"/></svg><span>Conversa</span></button>
+        <button class="nav-item" data-view="activity"><svg class="ic"><use href="#i-pulse"/></svg><span>Atividades</span></button>
+        <button class="nav-item" data-view="memory"><svg class="ic"><use href="#i-memory"/></svg><span>Memória</span></button>
+        <button class="nav-item" data-view="modules"><svg class="ic"><use href="#i-modules"/></svg><span>Módulos</span></button>
+        <button class="nav-item" data-view="intelligence"><svg class="ic"><use href="#i-brain"/></svg><span>Inteligência</span></button>
+        <button class="nav-item" data-view="settings"><svg class="ic"><use href="#i-sliders"/></svg><span>Ajustes</span></button>
       </div>
+      <div class="rail-foot"><span class="avatar" title="Operador">M</span></div>
+    </nav>
+
+    <aside class="history" id="history" aria-label="Histórico de conversas">
+      <div class="history-head">
+        <h2>Conversas</h2>
+        <button class="icon-button" id="history-close" type="button" aria-label="Fechar histórico"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <button class="new-chat" id="new-chat" type="button"><svg class="ic"><use href="#i-plus"/></svg>Nova conversa</button>
+      <div class="session-list" id="session-list"><p class="empty-state">Carregando conversas…</p></div>
+      <div class="link-state"><span class="live-dot" aria-hidden="true"></span><span id="sidebar-status">Verificando conexão…</span></div>
     </aside>
 
     <main class="main">
       <header class="topbar">
-        <div><div class="eyebrow">SISTEMA PESSOAL · INTERFACE WEB</div><h1 id="page-title">Command Center</h1></div>
-        <div class="top-actions"><label class="theme-control" title="Escolher tema"><span>PALETA</span><select id="theme-select" aria-label="Tema e paleta de cores"><option value="orbital">Azul orbital</option><option value="violet">Violeta</option><option value="emerald">Esmeralda</option><option value="amber">Âmbar</option><option value="ruby">Rubi</option><option value="ocean">Oceano</option><option value="mono">Monocromático</option></select></label><button class="logout-button" id="logout-button" type="button" title="Encerrar sessão">SAIR DA CONTA <span>↗</span></button><div class="connection"><span class="live-dot" id="connection-dot"></span><span id="connection-label">CONECTANDO</span></div><button class="icon-button" id="refresh-button" title="Atualizar">↻</button></div>
+        <button class="icon-button only-compact" id="history-toggle" type="button" aria-label="Abrir histórico"><svg class="ic"><use href="#i-history"/></svg></button>
+        <h1 id="page-title">Command Center</h1>
+        <div class="top-actions">
+          <div class="connection" role="status"><span class="live-dot" id="connection-dot"></span><span id="connection-label">Conectando</span></div>
+          <button class="icon-button" id="refresh-button" type="button" title="Atualizar" aria-label="Atualizar painel"><svg class="ic"><use href="#i-refresh"/></svg></button>
+          <button class="icon-button only-narrow" id="telemetry-toggle" type="button" title="Sistema" aria-label="Abrir estado do sistema"><svg class="ic"><use href="#i-gauge"/></svg></button>
+        </div>
       </header>
 
-      <section class="hero">
-        <div class="hero-copy"><div class="eyebrow gold">SISTEMA OPERACIONAL PESSOAL</div><h2>À disposição.</h2><p>Seu núcleo está pronto para receber comandos, organizar tarefas e consultar a memória local.</p><div class="hero-meta"><span class="pill"><i></i> <span id="hero-mode">MODO LOCAL</span></span><span class="pill muted" id="autonomy-pill">AUTONOMIA ESTRITA</span></div></div>
-        <div class="orb-wrap"><div class="orb-ring ring-a"></div><div class="orb-ring ring-b"></div><div class="orb"><div class="orb-core"></div><div class="orb-glint"></div></div><div class="orb-caption">JARVIS <span>CORE ACTIVE</span></div></div>
-        <div class="hero-index"><span>01</span><i></i><small>PERSONAL<br>INTELLIGENCE</small></div>
+      <section class="view chat-view" id="chat-view">
+        <div class="stage" id="stage" data-core-state="idle">
+          <div class="core"><canvas id="core-canvas" aria-hidden="true"></canvas></div>
+          <div class="stage-text">
+            <p class="core-caption" id="core-caption" aria-live="polite">Em espera</p>
+            <p class="voice-state" id="voice-state" aria-live="polite">Toque no microfone para ativar a escuta.</p>
+            <div class="chips"><span class="chip" id="hero-mode">Modo local</span><span class="chip quiet" id="autonomy-pill">Autonomia estrita</span></div>
+            <button class="voice-stop hidden" id="voice-stop" type="button"><svg class="ic"><use href="#i-stop"/></svg>Parar fala</button>
+          </div>
+        </div>
+        <div class="messages" id="messages" aria-live="polite">
+          <div class="welcome"><h3>Como posso ajudar?</h3><p>Envie um comando. O JARVIS executa apenas ações permitidas pelo núcleo.</p><div class="suggestions"><button data-prompt="Que horas são?">Que horas são?</button><button data-prompt="Quanto é 125 * 8?">Calcular</button><button data-prompt="O que você lembra?">Consultar memória</button></div></div>
+        </div>
+        <form class="composer" id="chat-form">
+          <textarea id="message-input" rows="1" maxlength="4000" placeholder="Escreva para o JARVIS…" aria-label="Mensagem"></textarea>
+          <button class="mic-button" id="voice-toggle" type="button" aria-pressed="false" title="Escuta por voz"><svg class="ic"><use href="#i-mic"/></svg><span class="sr-only" id="voice-toggle-label">Ativar escuta</span></button>
+          <button class="send-button" type="submit" id="send-button" aria-label="Enviar comando"><svg class="ic"><use href="#i-send"/></svg></button>
+        </form>
+        <p class="composer-hint"><kbd>Enter</kbd> envia · <kbd>Shift</kbd> + <kbd>Enter</kbd> quebra a linha</p>
       </section>
 
-      <section class="workspace" id="chat-view">
-        <div class="conversation panel">
-          <div class="panel-head"><div><span class="section-kicker">INTERFACE PRINCIPAL</span><h3>Conversa</h3></div><span class="session-tag">SESSÃO · MAIN</span></div>
-          <div class="messages" id="messages" aria-live="polite"><div class="welcome"><div class="welcome-symbol">✧</div><h3>Como posso ajudar?</h3><p>Envie um comando. O JARVIS executará apenas ações permitidas pelo núcleo.</p><div class="suggestions"><button data-prompt="Que horas são?">Que horas são?</button><button data-prompt="Quanto é 125 * 8?">Calcular</button><button data-prompt="O que você lembra?">Consultar memória</button></div></div></div>
-          <div class="voice-bar"><button class="voice-toggle" id="voice-toggle" type="button" aria-pressed="false"><span class="voice-led"></span><span id="voice-toggle-label">Ativar escuta</span></button><select class="voice-device" id="voice-engine" aria-label="Motor de reconhecimento" title="Escolher reconhecimento"><option value="browser">Aprimorado · navegador</option><option value="local">Privado · local</option></select><select class="voice-device" id="voice-device" aria-label="Entrada de microfone" title="Escolher microfone"><option value="">Microfone padrão</option></select><div class="voice-meter" title="Nível do microfone"><span id="voice-meter-fill"></span></div><span class="voice-state" id="voice-state" aria-live="polite">Escolha o modo de escuta e ative o microfone.</span><button class="voice-stop hidden" id="voice-stop" type="button">Parar fala</button></div><form class="composer" id="chat-form"><textarea id="message-input" rows="1" maxlength="4000" placeholder="Digite um comando para o JARVIS…" aria-label="Mensagem"></textarea><button class="send-button" type="submit" id="send-button" aria-label="Enviar comando">↑</button><div class="composer-foot"><span><kbd>ENTER</kbd> enviar · <kbd>SHIFT + ENTER</kbd> nova linha</span><span>PROCESSAMENTO LOCAL</span></div></form>
+      <section class="view hidden" id="activity-view"><div class="view-head"><div><h2>Atividades</h2><p>Registro do que o núcleo planejou e executou.</p></div><button class="text-button" id="activity-refresh" type="button">Atualizar</button></div><div id="activity-list" class="activity-list"></div></section>
+
+      <section class="view hidden" id="memory-view"><div class="view-head"><div><h2>Memória</h2><p>Histórico persistido por conversa e conhecimento separado.</p></div></div><div class="note"><p>O armazenamento de conhecimento só recebe informações quando uma ação de memória é solicitada. A edição avançada da memória chega em uma próxima etapa.</p></div><div id="memory-history" class="memory-history"></div></section>
+
+      <section class="view hidden" id="modules-view"><div class="view-head"><div><h2>Módulos e integrações</h2><p>Cada integração só é ativada com suporte, configuração segura e autorização.</p></div></div><div class="module-grid" id="module-grid"><p class="empty-state">Consultando módulos…</p></div></section>
+
+      <section class="view hidden" id="intelligence-view">
+        <div class="view-head"><div><h2>Inteligência</h2><p>Identidade, memória e limites de atuação do JARVIS.</p></div></div>
+        <div class="intel-list">
+          <article><h3>Personalidade</h3><p>Comunicação educada, objetiva e natural, com humor sutil quando couber. A identidade é independente do modelo de IA.</p><span class="state-label state-local">Identidade definida</span></article>
+          <article><h3>Memória persistente</h3><p>Histórico separado do conhecimento. Informações sugeridas por pesquisa ou dedução precisam de aprovação antes de virarem conhecimento confiável.</p><span class="state-label state-local">Banco do núcleo</span></article>
+          <article><h3>Raciocínio em etapas</h3><p>Interpretar o pedido, montar um plano, executar cada etapa e registrar o resultado. Tarefas interrompidas podem ser recuperadas.</p><span class="state-label state-local">Núcleo autoral</span></article>
+          <article><h3>Confirmação antes de agir</h3><p>Leitura é o padrão. Enviar mensagens, publicar alterações, apagar arquivos ou compartilhar dados exige autorização explícita.</p><span class="state-label state-local">Autonomia estrita</span></article>
+          <article><h3>IA intercambiável</h3><p>Arquitetura preparada para provedores compatíveis e modelos locais. Nenhuma chave fica na interface ou no repositório.</p><span class="state-label state-off">Consulta externa desativada</span></article>
+          <article><h3>Voz</h3><p>Ativação pela palavra “Jarvis”, reconhecimento em português, escolha de microfone e resposta falada. O estado do microfone é sempre visível.</p><span class="state-label state-local">Módulo de voz ativo</span></article>
         </div>
-        <aside class="right-column">
-          <div class="panel status-panel"><div class="panel-head compact"><div><span class="section-kicker">DIAGNÓSTICO</span><h3>Estado do sistema</h3></div><span class="status-icon">⌘</span></div><div class="status-row"><span>Runtime</span><b id="runtime-value">—</b></div><div class="status-row"><span>Autonomia</span><b id="autonomy-value">—</b></div><div class="status-row"><span>Consultores externos</span><b id="consultants-value">—</b></div><div class="status-row"><span>Tarefas registradas</span><b id="task-count">0</b></div><div class="status-row"><span>Carga CPU · 1 min</span><b id="cpu-load">—</b></div><div class="status-row"><span>Memória RAM</span><b id="ram-usage">—</b></div><div class="status-row"><span>Armazenamento</span><b id="disk-usage">—</b></div></div>
-          <div class="panel tasks-panel"><div class="panel-head compact"><div><span class="section-kicker">EXECUÇÃO</span><h3>Atividade recente</h3></div><span class="task-count" id="task-badge">0</span></div><div id="task-list" class="task-list"><div class="empty-state">Nenhuma tarefa registrada ainda.</div></div></div>
-          <div class="privacy-note"><span>◈</span><div><b>Seus dados permanecem locais.</b><p>Memória e histórico são armazenados no banco do JARVIS Core neste dispositivo.</p></div></div>
-        </aside>
+        <p class="note">O JARVIS explica o que pretende fazer, respeita as permissões e nunca afirma que uma integração está conectada sem verificar.</p>
       </section>
 
-      <section class="panel alternate-view hidden" id="activity-view"><div class="panel-head"><div><span class="section-kicker">REGISTRO DO NÚCLEO</span><h3>Atividades</h3></div><button class="text-button" id="activity-refresh">Atualizar ↻</button></div><div id="activity-list" class="activity-list"></div></section>
-      <section class="panel alternate-view hidden" id="memory-view"><div class="panel-head"><div><span class="section-kicker">DADOS PERSISTENTES</span><h3>Memória</h3></div></div><div class="memory-info"><div class="memory-symbol">✧</div><div><h3>Memória do JARVIS Core</h3><p>O histórico de conversa é persistido por sessão. O armazenamento de conhecimento é separado e só recebe informações quando uma ação de memória é solicitada.</p><p class="muted-text">A edição e a gestão avançada da memória serão adicionadas numa próxima etapa.</p></div></div><div id="memory-history" class="memory-history"></div></section>
-      <section class="panel alternate-view hidden" id="modules-view">
-        <div class="panel-head"><div><span class="section-kicker">ECOSSISTEMA JARVIS</span><h3>Módulos e integrações</h3></div><span class="session-tag">CENTRAL DE SERVIÇOS</span></div>
-        <p class="view-intro">Serviços organizados em um só lugar. Cada integração só será ativada quando houver suporte, configuração segura e autorização.</p>
-        <div class="module-grid" id="module-grid"><div class="empty-state">Consultando módulos…</div></div>
-      </section>
-      <section class="panel alternate-view hidden" id="intelligence-view">
-        <div class="panel-head"><div><span class="section-kicker">IDENTIDADE E CONTROLE</span><h3>Inteligência do JARVIS</h3></div><span class="session-tag">CORE · LOCAL-FIRST</span></div>
-        <div class="intelligence-grid">
-          <article class="intelligence-card persona-card"><span class="module-icon">✧</span><span class="section-kicker">PERSONALIDADE</span><h3>Assistente sofisticado</h3><p>Comunicação educada, objetiva e natural, com linguagem formal sem ficar robótica e humor sutil quando couber. A identidade permanece independente do modelo de IA.</p><span class="state-label state-local">IDENTIDADE DEFINIDA</span></article>
-          <article class="intelligence-card"><span class="module-icon">◈</span><span class="section-kicker">MEMÓRIA</span><h3>Memória persistente</h3><p>Histórico de conversa separado do conhecimento. Informações sugeridas por pesquisas ou deduções precisam ser aprovadas antes de virarem conhecimento confiável.</p><span class="state-label state-local">SQLITE LOCAL</span></article>
-          <article class="intelligence-card"><span class="module-icon">⌁</span><span class="section-kicker">PLANEJAMENTO</span><h3>Raciocínio em etapas</h3><p>Interpretar o pedido, montar um plano, executar cada etapa e registrar o resultado. Tarefas interrompidas podem ser recuperadas pelo núcleo.</p><span class="state-label state-local">CORE AUTORAL</span></article>
-          <article class="intelligence-card"><span class="module-icon">⛨</span><span class="section-kicker">SEGURANÇA</span><h3>Confirmação antes de agir</h3><p>Leitura local como padrão. Enviar mensagens, publicar alterações, apagar arquivos ou compartilhar dados exige autorização explícita.</p><span class="state-label state-local">AUTONOMIA ESTRITA</span></article>
-          <article class="intelligence-card"><span class="module-icon">◎</span><span class="section-kicker">PROVEDORES</span><h3>IA intercambiável</h3><p>Arquitetura preparada para provedores compatíveis e modelos locais. Nenhuma chave é embutida na interface ou salva no repositório.</p><span class="state-label state-off">CONSULTA EXTERNA DESATIVADA</span></article>
-          <article class="intelligence-card"><span class="module-icon">◌</span><span class="section-kicker">VOZ</span><h3>Escuta e resposta</h3><p>Ativação por palavra-chave, reconhecimento em português, seleção de microfone e resposta falada. O estado do microfone deve ser visível e controlável.</p><span class="state-label state-local">MÓDULO DE VOZ EXISTENTE</span></article>
+      <section class="view hidden" id="settings-view">
+        <div class="view-head"><div><h2>Ajustes</h2><p>Aparência, voz e conta.</p></div></div>
+        <div class="settings">
+          <div class="setting"><div><h3>Paleta</h3><p>Cor de destaque do núcleo e da interface. Salva na sua conta.</p></div><select id="theme-select" aria-label="Tema e paleta de cores"><option value="orbital">Azul orbital</option><option value="ocean">Oceano</option><option value="violet">Violeta</option><option value="emerald">Esmeralda</option><option value="amber">Âmbar</option><option value="ruby">Rubi</option><option value="mono">Monocromático</option></select></div>
+          <div class="setting"><div><h3>Reconhecimento de voz</h3><p>Aprimorado usa o serviço do navegador; privado processa o áudio neste dispositivo.</p></div><select id="voice-engine" aria-label="Motor de reconhecimento"><option value="browser">Aprimorado · navegador</option><option value="local">Privado · local</option></select></div>
+          <div class="setting"><div><h3>Microfone</h3><p>Entrada usada pela escuta. O nível aparece ao lado quando o modo privado está ativo.</p></div><div class="mic-pick"><select id="voice-device" aria-label="Entrada de microfone"><option value="">Microfone padrão</option></select><div class="voice-meter" title="Nível do microfone"><span id="voice-meter-fill"></span></div></div></div>
+          <div class="setting"><div><h3>Conta</h3><p>Encerra a sessão neste dispositivo.</p></div><button class="logout-button" id="logout-button" type="button"><svg class="ic"><use href="#i-logout"/></svg>Sair da conta</button></div>
         </div>
-        <div class="security-footnote"><b>Regra central:</b> o JARVIS deve explicar o que pretende fazer, respeitar as permissões e nunca afirmar que uma integração está conectada sem verificar.</div>
       </section>
-      <footer class="footer"><span>J.A.R.V.I.S. · PERSONAL INTELLIGENCE</span><span>BUILD LOCAL <b>0.1.0</b></span></footer>
     </main>
+
+    <aside class="telemetry" id="telemetry" aria-label="Estado do sistema">
+      <div class="tele-head"><h2>Sistema</h2><button class="icon-button only-narrow" id="telemetry-close" type="button" aria-label="Fechar"><svg class="ic"><use href="#i-close"/></svg></button></div>
+      <dl class="readouts">
+        <div><dt>Runtime</dt><dd id="runtime-value">—</dd></div>
+        <div><dt>Autonomia</dt><dd id="autonomy-value">—</dd></div>
+        <div><dt>Consultores externos</dt><dd id="consultants-value">—</dd></div>
+        <div><dt>Tarefas</dt><dd id="task-count">0</dd></div>
+        <div><dt>CPU · 1 min</dt><dd id="cpu-load">—</dd></div>
+        <div><dt>RAM</dt><dd id="ram-usage">—</dd></div>
+        <div><dt>Disco</dt><dd id="disk-usage">—</dd></div>
+      </dl>
+      <div class="tele-head tasks-head"><h2>Atividade recente</h2><span class="count" id="task-badge">0</span></div>
+      <div id="task-list" class="task-list"><p class="empty-state">Nenhuma tarefa registrada ainda.</p></div>
+    </aside>
   </div>
+  <div class="scrim" id="scrim"></div>
   <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

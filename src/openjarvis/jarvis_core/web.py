@@ -347,7 +347,7 @@ app = FastAPI(
 @app.middleware("http")
 async def protect_remote_access(request, call_next):
     path = request.url.path
-    public = {"/health", "/login", "/auth/login", "/auth/register", "/auth/logout"}
+    public = {"/health", "/health/database", "/login", "/auth/login", "/auth/register", "/auth/logout", "/oauth/callback"}
     if path in public or path.startswith("/assets/"):
         return await call_next(request)
     user_id = _authenticated_user(request)
@@ -532,15 +532,22 @@ def oauth_authorize(provider: str, request: Request) -> dict[str, str]:
 
 
 @app.get("/oauth/callback")
-def oauth_callback(code: str, state: str, error: str | None = None):
-    if error:
-        return RawResponse(f"Autorização cancelada: {error}", media_type="text/plain", status_code=400)
+def oauth_callback(code: str | None = None, state: str = "", error: str | None = None):
+    # The random, single-use state binds this public browser callback to the
+    # authenticated JARVIS account that initiated the provider authorization.
+    if not state:
+        raise HTTPException(400, "Retorno OAuth sem state. Volte ao JARVIS e tente novamente.")
     with _auth_connection() as conn:
         row = conn.execute("SELECT user_id,provider,expires_at FROM oauth_states WHERE state=?", (state,)).fetchone()
         conn.execute("DELETE FROM oauth_states WHERE state=?", (state,))
     if not row or row["expires_at"] < int(time.time()):
         raise HTTPException(400, "Sessão OAuth inválida ou expirada. Volte ao JARVIS e tente novamente.")
     provider = row["provider"]
+    if error:
+        target = "https://srmz3.github.io/JARVIS-Mobile/?" + urlencode({"oauth_error": provider, "reason": error})
+        return RedirectResponse(url=target, status_code=303)
+    if not code:
+        raise HTTPException(400, "O provedor não retornou um código de autorização.")
     cfg = _oauth_provider_config(provider)
     callback = os.getenv("JARVIS_OAUTH_REDIRECT_URI", "https://jarvis-command-center-htlc.onrender.com/oauth/callback")
     try:

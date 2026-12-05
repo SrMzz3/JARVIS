@@ -1,4 +1,9 @@
-const SESSION = "main";
+const SESSION_KEY = "jarvis_active_session";
+let SESSION = (() => { try { return localStorage.getItem(SESSION_KEY) || "main"; } catch { return "main"; } })();
+function setSession(id) {
+  SESSION = id;
+  try { localStorage.setItem(SESSION_KEY, id); } catch {}
+}
 const $ = (selector) => document.querySelector(selector);
 const messagesEl = $("#messages");
 const input = $("#message-input");
@@ -8,19 +13,20 @@ let voiceReplyPending = false;
 let lastHistory = [];
 
 const THEMES = {
-  orbital:{gold:"#62d9ff",violet:"#8295ff",bg:"#090d17",panel:"#101827"},
-  violet:{gold:"#c4a3ff",violet:"#8e72df",bg:"#100b1b",panel:"#1b1430"},
-  emerald:{gold:"#6fe0b0",violet:"#75b9a0",bg:"#081610",panel:"#10251c"},
-  amber:{gold:"#f0c36b",violet:"#c58b55",bg:"#171108",panel:"#282012"},
-  ruby:{gold:"#ff8295",violet:"#c66b91",bg:"#190a12",panel:"#2b1420"},
-  ocean:{gold:"#68c9e8",violet:"#568fbf",bg:"#07131d",panel:"#102536"},
-  mono:{gold:"#d4dbe5",violet:"#8995a5",bg:"#0d1015",panel:"#1a2029"}
+  orbital:{gold:"#5ce1ff",violet:"#3b82ff",bg:"#060a11",panel:"#0d1521"},
+  ocean:{gold:"#6fb8ff",violet:"#4a7bd0",bg:"#060b14",panel:"#0c1626"},
+  violet:{gold:"#b79cff",violet:"#7c6cf0",bg:"#0a0813",panel:"#141026"},
+  emerald:{gold:"#5fe0b0",violet:"#3fb58a",bg:"#060e0c",panel:"#0c1a16"},
+  amber:{gold:"#f2c46d",violet:"#d99a45",bg:"#0e0b06",panel:"#1a150c"},
+  ruby:{gold:"#ff8a98",violet:"#d0627a",bg:"#0f070a",panel:"#1b0d12"},
+  mono:{gold:"#d4dbe5",violet:"#8995a5",bg:"#0a0d11",panel:"#141a21"}
 };
 function applyTheme(name){
   const theme=THEMES[name]||THEMES.orbital;
   document.documentElement.dataset.theme=THEMES[name]?name:"orbital";
   for(const [key,value] of Object.entries(theme)) document.documentElement.style.setProperty("--theme-"+key,value);
   const selector=$("#theme-select"); if(selector) selector.value=THEMES[name]?name:"orbital";
+  if(window.JarvisCore) window.JarvisCore.refreshColors();
 }
 async function loadTheme(){
   try{const data=await api("/api/core/preferences");applyTheme(data.theme);}
@@ -34,11 +40,14 @@ function timeLabel(value) {
   try { return new Date(value * 1000).toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"}); }
   catch { return ""; }
 }
-function toast(message) {
+let toastTimer = 0;
+function toast(message, alert = false) {
   const el = $("#toast");
   el.textContent = message;
+  el.classList.toggle("alert", alert);
   el.classList.add("show");
-  window.setTimeout(() => el.classList.remove("show"), 2600);
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => el.classList.remove("show"), 3000);
 }
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -55,12 +64,12 @@ function renderMessage(item) {
   wrapper.className = "message" + (user ? " user" : "");
   const avatar = document.createElement("div");
   avatar.className = "message-avatar";
-  avatar.textContent = user ? "M" : "✧";
+  avatar.textContent = user ? "M" : "J";
   const body = document.createElement("div");
   body.className = "message-body";
   const meta = document.createElement("div");
   meta.className = "message-meta";
-  meta.textContent = (user ? "OPERADOR" : "JARVIS") + (item.time ? " · " + timeLabel(item.time) : "");
+  meta.textContent = (user ? "Operador" : "JARVIS") + (item.time ? " · " + timeLabel(item.time) : "");
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.textContent = escapeText(item.text);
@@ -70,34 +79,51 @@ function renderMessage(item) {
 }
 function drawMessages(items) {
   messagesEl.replaceChildren();
+  $("#chat-view").classList.toggle("has-messages", items.length > 0);
   if (!items.length) {
     const welcome = document.createElement("div");
     welcome.className = "welcome";
-    welcome.innerHTML = '<div class="welcome-symbol">✧</div><h3>Como posso ajudar?</h3><p>Envie um comando. O JARVIS executará apenas ações permitidas pelo núcleo.</p><div class="suggestions"><button data-prompt="Que horas são?">Que horas são?</button><button data-prompt="Quanto é 125 * 8?">Calcular</button><button data-prompt="O que você lembra?">Consultar memória</button></div>';
+    welcome.innerHTML = '<h3>Como posso ajudar?</h3><p>Envie um comando. O JARVIS executa apenas ações permitidas pelo núcleo.</p><div class="suggestions"><button data-prompt="Que horas são?">Que horas são?</button><button data-prompt="Quanto é 125 * 8?">Calcular</button><button data-prompt="O que você lembra?">Consultar memória</button></div>';
     messagesEl.append(welcome);
     return;
   }
   items.forEach(item => messagesEl.append(renderMessage(item)));
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
+function pendingMessage() {
+  const wrapper = document.createElement("article");
+  wrapper.className = "message pending";
+  wrapper.setAttribute("aria-label", "JARVIS está processando");
+  const avatar = document.createElement("div");
+  avatar.className = "message-avatar";
+  avatar.textContent = "J";
+  const body = document.createElement("div");
+  body.className = "message-body";
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.innerHTML = "<i></i><i></i><i></i>";
+  body.append(bubble);
+  wrapper.append(avatar, body);
+  return wrapper;
+}
 function statusPill(ok, label) {
-  $("#connection-dot").style.background = ok ? "var(--green)" : "#dc7777";
-  $("#connection-dot").style.boxShadow = ok ? "0 0 9px rgba(117,213,160,.7)" : "0 0 8px #dc7777";
+  document.body.dataset.online = String(ok);
   $("#connection-label").textContent = label;
   $("#sidebar-status").textContent = ok ? "Conectado e operacional" : "Servidor indisponível";
+  if (window.JarvisCore) window.JarvisCore.setOnline(ok);
 }
 async function loadStatus() {
   try {
     const data = await api("/api/core/status");
-    statusPill(true, "NÚCLEO ONLINE");
-    $("#runtime-value").textContent = data.mode.toUpperCase();
-    $("#autonomy-value").textContent = data.autonomy.toUpperCase();
-    $("#autonomy-pill").textContent = "AUTONOMIA " + data.autonomy.toUpperCase();
-    $("#consultants-value").textContent = data.consultants_enabled ? "ATIVOS" : "DESATIVADOS";
+    statusPill(true, "Núcleo online");
+    $("#runtime-value").textContent = data.mode;
+    $("#autonomy-value").textContent = data.autonomy;
+    $("#autonomy-pill").textContent = "Autonomia " + data.autonomy.toLowerCase();
+    $("#consultants-value").textContent = data.consultants_enabled ? "Ativos" : "Desativados";
     $("#task-count").textContent = data.tasks_total;
-    $("#hero-mode").textContent = "MODO " + data.mode.toUpperCase();
+    $("#hero-mode").textContent = "Modo " + data.mode.toLowerCase();
   } catch (error) {
-    statusPill(false, "NÚCLEO OFFLINE");
+    statusPill(false, "Núcleo offline");
     $("#sidebar-status").textContent = error.message;
   }
 }
@@ -115,7 +141,7 @@ async function loadModules() {
   if (!grid) return;
   grid.replaceChildren();
   const icons = {core:"✧",computer:"⌘",voice:"◖",github:"⌂",vscode:"⌘",gmail:"✉",gcalendar:"◷",zoom:"◉",whatsapp:"◌",games:"◇",internet:"◎",weather:"☼"};
-  const labels = {online:"OPERACIONAL",local:"ACESSO LOCAL",available:"DISPONÍVEL",connected:"CONECTADO",planned:"CONFIGURAÇÃO PENDENTE"};
+  const labels = {online:"Operacional",local:"Acesso local",available:"Disponível",connected:"Conectado",planned:"Configuração pendente"};
   data.items.forEach(module => {
     const card = document.createElement("article");
     card.className = "module-card";
@@ -126,7 +152,7 @@ async function loadModules() {
     icon.textContent = icons[module.id] || "◈";
     const state = document.createElement("span");
     state.className = "state-label " + (["online","local","available","connected"].includes(module.status) ? "state-local" : "state-off");
-    state.textContent = labels[module.status] || module.status.toUpperCase();
+    state.textContent = labels[module.status] || module.status;
     top.append(icon, state);
     const group = document.createElement("div");
     group.className = "section-kicker";
@@ -142,20 +168,20 @@ async function loadModules() {
     const providers = {gmail:"google",gcalendar:"google",github:"github",zoom:"zoom",whatsapp:"whatsapp"};
     if (providers[module.id]) {
       const action = document.createElement("button"); action.className = "module-action";
-      action.textContent = module.status === "connected" ? "ABRIR SERVIÇO" : "CONECTAR CONTA";
+      action.textContent = module.status === "connected" ? "Abrir serviço" : "Conectar conta";
       action.addEventListener("click", () => openModule(module.id, providers[module.id], module.status === "connected", card));
       actions.append(action);
       if (module.id === "gcalendar" && module.status === "connected") {
-        const meet = document.createElement("button"); meet.className = "module-action secondary"; meet.textContent = "CRIAR LINK MEET";
+        const meet = document.createElement("button"); meet.className = "module-action secondary"; meet.textContent = "Criar link do Meet";
         meet.addEventListener("click", async () => { try { const result = await api("/api/core/meet/create", {method:"POST",body:"{}"}); showModuleResult(card, "GOOGLE MEET", result.meeting_uri || "Link não retornado."); } catch(e) { toast(e.message); } });
         actions.append(meet);
       }
     } else if (module.id === "internet") {
-      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "PESQUISAR NA WEB";
+      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "Pesquisar na web";
       action.addEventListener("click", async () => { const q = window.prompt("O que devo pesquisar?"); if (!q) return; try { const result = await api("/api/core/search?q="+encodeURIComponent(q)); showModuleResult(card, "PESQUISA · "+q, result.results); } catch(e) { toast(e.message); } });
       actions.append(action);
     } else if (module.id === "weather") {
-      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "CONSULTAR CLIMA";
+      const action = document.createElement("button"); action.className = "module-action"; action.textContent = "Consultar clima";
       action.addEventListener("click", async () => { const city = window.prompt("Qual cidade?", "Campos do Jordão"); if (!city) return; try { const result = await api("/api/external/weather?city="+encodeURIComponent(city)); showModuleResult(card, "CLIMA · "+city, JSON.stringify(result, null, 2)); } catch(e) { toast(e.message); } });
       actions.append(action);
     }
@@ -194,7 +220,7 @@ async function loadHistory() {
   drawMemory(lastHistory);
 }
 function statusName(value) {
-  return ({done:"CONCLUÍDA",failed:"FALHOU",running:"EM EXECUÇÃO",pending:"PENDENTE",paused:"PAUSADA",interrupted:"INTERROMPIDA"})[value] || String(value).toUpperCase();
+  return ({done:"Concluída",failed:"Falhou",running:"Em execução",pending:"Pendente",paused:"Pausada",interrupted:"Interrompida"})[value] || String(value);
 }
 function drawTasks(items) {
   $("#task-badge").textContent = items.length;
@@ -251,7 +277,7 @@ function drawMemory(items) {
   el.replaceChildren();
   const heading = document.createElement("div");
   heading.className = "section-kicker";
-  heading.textContent = "HISTÓRICO DA SESSÃO";
+  heading.textContent = "Histórico da conversa";
   el.append(heading);
   if (!items.length) {
     const empty = document.createElement("p");
@@ -276,10 +302,66 @@ function drawMemory(items) {
     el.append(row);
   });
 }
+function sessionLabel(item) {
+  const preview = String(item.preview || "Conversa").replace(/\s+/g, " ").trim();
+  return preview.length > 44 ? preview.slice(0, 44) + "…" : preview;
+}
+function drawSessions(items) {
+  const list = $("#session-list");
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "Nenhuma conversa ainda.";
+    list.append(empty);
+    return;
+  }
+  items.forEach(item => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "session" + (item.session === SESSION ? " active" : "");
+    const title = document.createElement("b");
+    title.textContent = sessionLabel(item);
+    const meta = document.createElement("small");
+    meta.textContent = item.messages + " mensagens";
+    button.append(title, meta);
+    button.addEventListener("click", async () => {
+      setSession(item.session);
+      closeDrawers();
+      showView("chat");
+      try { await loadHistory(); drawSessions(items); } catch (error) { toast(error.message, true); }
+    });
+    list.append(button);
+  });
+}
+async function loadSessions() {
+  try { const data = await api("/api/core/sessions?limit=50"); drawSessions(data.items || []); }
+  catch { $("#session-list").replaceChildren(); }
+}
+function newConversation() {
+  setSession("chat_" + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, "0")).join(""));
+  lastHistory = [];
+  drawMessages(lastHistory);
+  drawMemory(lastHistory);
+  document.querySelectorAll("#session-list .session").forEach(item => item.classList.remove("active"));
+  closeDrawers();
+  showView("chat");
+  input.focus();
+}
+function closeDrawers() {
+  $("#history").classList.remove("open");
+  $("#telemetry").classList.remove("open");
+  $("#scrim").classList.remove("show");
+}
+function openDrawer(id) {
+  closeDrawers();
+  $(id).classList.add("open");
+  $("#scrim").classList.add("show");
+}
 async function refreshAll() {
   await loadStatus();
-  try { await Promise.all([loadHistory(), loadTasks(), loadModules(), loadSystem()]); }
-  catch (error) { toast(error.message); }
+  try { await Promise.all([loadHistory(), loadTasks(), loadModules(), loadSystem(), loadSessions()]); }
+  catch (error) { toast(error.message, true); }
 }
 async function sendMessage(message) {
   if (busy || !message.trim()) return;
@@ -288,18 +370,21 @@ async function sendMessage(message) {
   input.disabled = true;
   const optimistic = [...lastHistory, {role:"user", text:message.trim(), time:Date.now()/1000}];
   drawMessages(optimistic);
+  messagesEl.append(pendingMessage());
+  messagesEl.scrollTop = messagesEl.scrollHeight;
   try {
     const result = await api("/api/core/chat", {
       method:"POST",
       body:JSON.stringify({message:message.trim(), session:SESSION})
     });
-    await Promise.all([loadHistory(), loadTasks(), loadStatus()]);
-    if (result.kind === "failed") toast("O núcleo bloqueou ou não concluiu a ação.");
+    await Promise.all([loadHistory(), loadTasks(), loadStatus(), loadSessions()]);
+    if (result.kind === "failed") toast("O núcleo bloqueou ou não concluiu a ação.", true);
     if (voiceReplyPending && result.text) speakText(result.text);
+    else if (window.JarvisCore && result.text) window.JarvisCore.pulse("responding", Math.min(6000, 1400 + result.text.length * 16));
     voiceReplyPending = false;
   } catch (error) {
     voiceReplyPending = false;
-    toast(error.message);
+    toast(error.message, true);
     await loadHistory().catch(() => {});
   } finally {
     busy = false;
@@ -333,26 +418,39 @@ document.addEventListener("click", event => {
     sendMessage(value);
   }
 });
-document.querySelectorAll(".nav-item").forEach(button => {
-  button.addEventListener("click", () => {
-    const view = button.dataset.view;
-    document.querySelectorAll(".nav-item").forEach(item => item.classList.toggle("active", item === button));
-    ["chat", "activity", "memory", "modules", "intelligence"].forEach(name => {
-      const section = $("#" + name + "-view");
-      if (section) section.classList.toggle("hidden", view !== name);
-    });
-    $("#page-title").textContent = ({chat:"Command Center",activity:"Atividades",memory:"Memória",modules:"Módulos",intelligence:"Inteligência"})[view];
-    if (view === "activity") loadTasks().catch(error => toast(error.message));
-    if (view === "memory") loadHistory().catch(error => toast(error.message));
-    if (view === "modules") loadModules().catch(error => toast(error.message));
+const VIEWS = ["chat", "activity", "memory", "modules", "intelligence", "settings"];
+const TITLES = {chat:"Command Center",activity:"Atividades",memory:"Memória",modules:"Módulos",intelligence:"Inteligência",settings:"Ajustes"};
+function showView(view) {
+  document.querySelectorAll(".nav-item").forEach(item => item.classList.toggle("active", item.dataset.view === view));
+  VIEWS.forEach(name => {
+    const section = $("#" + name + "-view");
+    if (section) section.classList.toggle("hidden", view !== name);
   });
+  $("#page-title").textContent = TITLES[view];
+  if (view === "activity") loadTasks().catch(error => toast(error.message, true));
+  if (view === "memory") loadHistory().catch(error => toast(error.message, true));
+  if (view === "modules") loadModules().catch(error => toast(error.message, true));
+}
+document.querySelectorAll(".nav-item").forEach(button => {
+  button.addEventListener("click", () => { closeDrawers(); showView(button.dataset.view); });
 });
-$("#refresh-button").addEventListener("click", () => refreshAll().then(() => toast("Painel atualizado.")));
+$("#new-chat").addEventListener("click", newConversation);
+$("#history-toggle").addEventListener("click", () => openDrawer("#history"));
+$("#history-close").addEventListener("click", closeDrawers);
+$("#telemetry-toggle").addEventListener("click", () => openDrawer("#telemetry"));
+$("#telemetry-close").addEventListener("click", closeDrawers);
+$("#scrim").addEventListener("click", closeDrawers);
+document.addEventListener("keydown", event => { if (event.key === "Escape") closeDrawers(); });
+$("#refresh-button").addEventListener("click", () => {
+  const button = $("#refresh-button");
+  button.classList.add("spin");
+  refreshAll().then(() => toast("Painel atualizado.")).finally(() => button.classList.remove("spin"));
+});
 $("#activity-refresh").addEventListener("click", () => loadTasks().then(() => toast("Atividades atualizadas.")));
 loadTheme();
 refreshAll();
 const themeSelect=$("#theme-select");
-if(themeSelect) themeSelect.addEventListener("change",async()=>{try{const saved=await api("/api/core/preferences",{method:"PUT",body:JSON.stringify({theme:themeSelect.value})});applyTheme(saved.theme);toast("Paleta salva na sua conta.");}catch(error){toast(error.message);}});
+if(themeSelect) themeSelect.addEventListener("change",async()=>{try{const saved=await api("/api/core/preferences",{method:"PUT",body:JSON.stringify({theme:themeSelect.value})});applyTheme(saved.theme);toast("Paleta salva na sua conta.");}catch(error){toast(error.message,true);}});
 window.setInterval(() => { loadStatus(); loadSystem().catch(() => {}); }, 15000);
 
 
@@ -365,6 +463,6 @@ if (logoutButton) logoutButton.addEventListener("click", async () => {
     window.location.replace("/login");
   } catch {
     logoutButton.disabled = false;
-    toast("Não foi possível encerrar a sessão.");
+    toast("Não foi possível encerrar a sessão.", true);
   }
 });
