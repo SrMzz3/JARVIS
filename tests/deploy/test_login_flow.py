@@ -1,5 +1,6 @@
-from fastapi.testclient import TestClient
 from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
 
 from openjarvis.jarvis_core import web
 
@@ -8,6 +9,7 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
     monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
     monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
     import threading
+
     web.app.state.runtimes = {}
     web.app.state.runtime_lock = threading.RLock()
     web.app.state.jarvis_instances = {}
@@ -19,21 +21,32 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
 
     weak = client.post("/auth/register", json={"username": "abc", "password": "short"})
     assert weak.status_code == 422
-    created = client.post("/auth/register", json={"username": "operador", "password": "senha-segura-123", "remember": True})
+    created = client.post(
+        "/auth/register",
+        json={"username": "operador", "password": "senha-segura-123", "remember": True},
+    )
     assert created.status_code == 200
     cookie = created.headers["set-cookie"].lower()
-    assert "jarvis_session=" in cookie and "httponly" in cookie and "secure" not in cookie
+    assert (
+        "jarvis_session=" in cookie and "httponly" in cookie and "secure" not in cookie
+    )
     assert "max-age=2592000" in cookie
     assert client.get("/", follow_redirects=False).status_code == 200
 
-    duplicate = client.post("/auth/register", json={"username": "OPERADOR", "password": "outra-senha-123"})
+    duplicate = client.post(
+        "/auth/register", json={"username": "OPERADOR", "password": "outra-senha-123"}
+    )
     assert duplicate.status_code == 409
     client.post("/auth/logout")
     assert client.get("/", follow_redirects=False).status_code == 303
 
-    wrong = client.post("/auth/login", json={"username": "operador", "password": "senha-errada-123"})
+    wrong = client.post(
+        "/auth/login", json={"username": "operador", "password": "senha-errada-123"}
+    )
     assert wrong.status_code == 401
-    logged = client.post("/auth/login", json={"username": "operador", "password": "senha-segura-123"})
+    logged = client.post(
+        "/auth/login", json={"username": "operador", "password": "senha-segura-123"}
+    )
     assert logged.status_code == 200
     assert client.get("/api/core/status").status_code == 200
 
@@ -42,13 +55,25 @@ def test_user_runtime_database_paths_are_isolated(monkeypatch, tmp_path):
     monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
     monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
     with TestClient(web.app, base_url="http://testserver") as client:
-        one = client.post("/auth/register", json={"username": "userone", "password": "password-one"})
+        one = client.post(
+            "/auth/register", json={"username": "userone", "password": "password-one"}
+        )
         assert one.status_code == 200
-        user_one = web._authenticated_user(SimpleNamespace(cookies={"jarvis_session": client.cookies.get("jarvis_session")}))
+        user_one = web._authenticated_user(
+            SimpleNamespace(
+                cookies={"jarvis_session": client.cookies.get("jarvis_session")}
+            )
+        )
         client.post("/auth/logout")
-        two = client.post("/auth/register", json={"username": "usertwo", "password": "password-two"})
+        two = client.post(
+            "/auth/register", json={"username": "usertwo", "password": "password-two"}
+        )
         assert two.status_code == 200
-        user_two = web._authenticated_user(SimpleNamespace(cookies={"jarvis_session": client.cookies.get("jarvis_session")}))
+        user_two = web._authenticated_user(
+            SimpleNamespace(
+                cookies={"jarvis_session": client.cookies.get("jarvis_session")}
+            )
+        )
         assert user_one != user_two
         monkeypatch.setenv("JARVIS_HOME", str(tmp_path))
         request_one = SimpleNamespace(state=SimpleNamespace(user_id=user_one))
@@ -58,7 +83,9 @@ def test_user_runtime_database_paths_are_isolated(monkeypatch, tmp_path):
         assert runtime_one.db.path != runtime_two.db.path
 
 
-def test_oauth_callback_and_database_health_are_publicly_reachable(monkeypatch, tmp_path):
+def test_oauth_callback_and_database_health_are_publicly_reachable(
+    monkeypatch, tmp_path
+):
     monkeypatch.setattr(web, "DEPLOYMENT_MODE", "local")
     monkeypatch.setattr(web, "_auth_db_path", lambda: tmp_path / "accounts.sqlite3")
     with TestClient(web.app, base_url="https://testserver") as client:
@@ -88,7 +115,11 @@ def test_oauth_callback_completes_without_browser_session_cookie(monkeypatch, tm
             "token_url": "https://provider.example/token",
         },
     )
-    monkeypatch.setattr(web, "_save_integration_token", lambda user, provider, token: saved.append((user, provider, token)))
+    monkeypatch.setattr(
+        web,
+        "_save_integration_token",
+        lambda user, provider, token: saved.append((user, provider, token)),
+    )
 
     class FakeResponse:
         def raise_for_status(self):
@@ -113,12 +144,16 @@ def test_oauth_callback_completes_without_browser_session_cookie(monkeypatch, tm
     monkeypatch.setattr(web.httpx, "Client", FakeClient)
     with web._auth_connection() as conn:
         conn.execute(
-            "INSERT INTO oauth_states(state,user_id,provider,expires_at) VALUES(?,?,?,?)",
+            "INSERT INTO oauth_states(state,user_id,provider,"
+            "expires_at) VALUES(?,?,?,?)",
             ("single-use-state", "user-123", "github", int(time.time()) + 600),
         )
 
     with TestClient(web.app, base_url="https://testserver") as client:
-        response = client.get("/oauth/callback?code=fake-code&state=single-use-state", follow_redirects=False)
+        response = client.get(
+            "/oauth/callback?code=fake-code&state=single-use-state",
+            follow_redirects=False,
+        )
 
     assert response.status_code == 303
     assert "connected=github" in response.headers["location"]
