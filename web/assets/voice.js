@@ -24,6 +24,10 @@ const voiceLabel = $("#voice-toggle-label");
 const voiceState = $("#voice-state");
 const voiceStop = $("#voice-stop");
 const voiceDevice = $("#voice-device");
+const VOICE_DEVICE_KEY = "jarvis_voice_device";
+if (voiceDevice) {
+  try { voiceDevice.value = localStorage.getItem(VOICE_DEVICE_KEY) || ""; } catch (_) {}
+}
 const voiceMeterFill = $("#voice-meter-fill");
 
 async function refreshInputDevices(selectedId = "") {
@@ -503,6 +507,7 @@ voiceToggle.addEventListener("click", () => {
 });
 
 voiceDevice.addEventListener("change", async () => {
+  try { localStorage.setItem(VOICE_DEVICE_KEY, voiceDevice.value); } catch (_) {}
   if (!voiceEnabled) return;
   voiceEnabled = false;
   voiceStarting = true;

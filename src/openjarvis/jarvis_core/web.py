@@ -121,7 +121,8 @@ def _auth_connection():
                 "CREATE INDEX IF NOT EXISTS jarvis_sessions_user_id ON jarvis_sessions(user_id)",
                 "CREATE TABLE IF NOT EXISTS jarvis_oauth_states (state TEXT PRIMARY KEY, user_id TEXT NOT NULL, provider TEXT NOT NULL, expires_at BIGINT NOT NULL)",
                 "CREATE TABLE IF NOT EXISTS jarvis_integrations (user_id TEXT NOT NULL, provider TEXT NOT NULL, token_ciphertext TEXT NOT NULL, connected_at BIGINT NOT NULL, PRIMARY KEY(user_id, provider))",
-                "CREATE TABLE IF NOT EXISTS jarvis_user_preferences (user_id TEXT PRIMARY KEY REFERENCES jarvis_users(id) ON DELETE CASCADE, theme TEXT NOT NULL DEFAULT 'orbital', updated_at BIGINT NOT NULL)",
+                "CREATE TABLE IF NOT EXISTS jarvis_user_preferences (user_id TEXT PRIMARY KEY REFERENCES jarvis_users(id) ON DELETE CASCADE, theme TEXT NOT NULL DEFAULT 'orbital', voice_engine TEXT NOT NULL DEFAULT 'browser', updated_at BIGINT NOT NULL)",
+                "ALTER TABLE jarvis_user_preferences ADD COLUMN IF NOT EXISTS voice_engine TEXT NOT NULL DEFAULT 'browser'",
             ]
             for statement in statements:
                 conn.execute(statement)
@@ -182,9 +183,13 @@ def _auth_connection():
       );
       CREATE TABLE IF NOT EXISTS user_preferences (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-        theme TEXT NOT NULL DEFAULT 'orbital', updated_at INTEGER NOT NULL
+        theme TEXT NOT NULL DEFAULT 'orbital',
+        voice_engine TEXT NOT NULL DEFAULT 'browser', updated_at INTEGER NOT NULL
       );
     """)
+    preference_columns = {row["name"] for row in conn.execute("PRAGMA table_info(user_preferences)")}
+    if "voice_engine" not in preference_columns:
+        conn.execute("ALTER TABLE user_preferences ADD COLUMN voice_engine TEXT NOT NULL DEFAULT 'browser'")
     try:
         yield conn
         conn.commit()
@@ -380,7 +385,8 @@ class SessionInput(BaseModel):
 
 
 class PreferencesInput(BaseModel):
-    theme: str = Field(default="orbital", min_length=1, max_length=24)
+    theme: str | None = Field(default=None, min_length=1, max_length=24)
+    voice_engine: str | None = Field(default=None, pattern=r"^(browser|local)$")
 
 
 THEMES = {"orbital", "violet", "emerald", "amber", "ruby", "ocean", "mono"}
@@ -450,10 +456,15 @@ async def protect_remote_access(request, call_next):
         "/auth/login",
         "/auth/register",
         "/auth/logout",
+        "/auth/session",
         "/oauth/callback",
     }
     if path in public or path.startswith("/assets/"):
-        return await call_next(request)
+        response = await call_next(request)
+        if path in {"/login", "/auth/login", "/auth/register", "/auth/logout", "/auth/session"}:
+            response.headers["Cache-Control"] = "no-store, max-age=0"
+            response.headers["Pragma"] = "no-cache"
+        return response
     user_id = _authenticated_user(request)
     if not user_id:
         if path == "/" or path.endswith(".html"):
@@ -1169,24 +1180,28 @@ def modules(request: Request) -> dict[str, Any]:
 def get_preferences(request: Request) -> dict[str, str]:
     with _auth_connection() as conn:
         row = conn.execute(
-            "SELECT theme FROM user_preferences WHERE user_id=?",
+            "SELECT theme, voice_engine FROM user_preferences WHERE user_id=?",
             (request.state.user_id,),
         ).fetchone()
-    return {"theme": str(row["theme"]) if row and row["theme"] in THEMES else "orbital"}
+    theme = str(row["theme"]) if row and row["theme"] in THEMES else "orbital"
+    voice_engine = str(row["voice_engine"]) if row and row["voice_engine"] in {"browser", "local"} else "browser"
+    return {"theme": theme, "voice_engine": voice_engine}
 
 
 @app.put("/api/core/preferences")
 def update_preferences(request: Request, payload: PreferencesInput) -> dict[str, str]:
-    theme = payload.theme.strip().lower()
+    current = get_preferences(request)
+    theme = payload.theme.strip().lower() if payload.theme is not None else current["theme"]
+    voice_engine = payload.voice_engine or current["voice_engine"]
     if theme not in THEMES:
         raise HTTPException(400, "Paleta de cores inválida.")
     with _auth_connection() as conn:
         conn.execute(
-            "INSERT INTO user_preferences(user_id,theme,updated_at) VALUES(?,?,?) "
-            "ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme, updated_at=excluded.updated_at",
-            (request.state.user_id, theme, int(time.time())),
+            "INSERT INTO user_preferences(user_id,theme,voice_engine,updated_at) VALUES(?,?,?,?) "
+            "ON CONFLICT(user_id) DO UPDATE SET theme=excluded.theme, voice_engine=excluded.voice_engine, updated_at=excluded.updated_at",
+            (request.state.user_id, theme, voice_engine, int(time.time())),
         )
-    return {"theme": theme}
+    return {"theme": theme, "voice_engine": voice_engine}
 
 
 @app.get("/api/core/sessions")
@@ -1249,6 +1264,12 @@ def resume(request: Request, payload: SessionInput) -> dict[str, Any]:
             for item in outcomes
         ]
     }
+
+
+@app.get("/auth/session")
+def auth_session(request: Request) -> dict[str, Any]:
+    user_id = _authenticated_user(request)
+    return {"authenticated": bool(user_id)}
 
 
 @app.get("/login")

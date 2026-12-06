@@ -79,17 +79,17 @@ def test_account_preferences_are_shared_and_persist_per_account(tmp_path, monkey
     with TestClient(app) as mobile_client:
         created = mobile_client.post("/auth/register", json={"username": "themeaccount", "password": "password-123"})
         assert created.status_code == 200
-        assert mobile_client.get("/api/core/preferences").json() == {"theme": "orbital"}
-        updated = mobile_client.put("/api/core/preferences", json={"theme": "emerald"})
+        assert mobile_client.get("/api/core/preferences").json() == {"theme": "orbital", "voice_engine": "browser"}
+        updated = mobile_client.put("/api/core/preferences", json={"theme": "emerald", "voice_engine": "local"})
         assert updated.status_code == 200
-        assert updated.json() == {"theme": "emerald"}
+        assert updated.json() == {"theme": "emerald", "voice_engine": "local"}
         token = mobile_client.cookies.get("jarvis_session")
 
     # A separate browser client can authenticate against the exact same account store.
     with TestClient(app) as web_client:
         logged_in = web_client.post("/auth/login", json={"username": "themeaccount", "password": "password-123"})
         assert logged_in.status_code == 200
-        assert web_client.get("/api/core/preferences").json() == {"theme": "emerald"}
+        assert web_client.get("/api/core/preferences").json() == {"theme": "emerald", "voice_engine": "local"}
         assert web_client.put("/api/core/preferences", json={"theme": "not-a-theme"}).status_code == 400
 
 
@@ -122,3 +122,36 @@ def test_chat_route_reaches_core_and_reports_loaded_provider_names(tmp_path, mon
         history = client.get("/api/core/history?session=main")
         assert history.status_code == 200
         assert [item["role"] for item in history.json()["items"]] == ["user", "jarvis"]
+
+
+def test_auth_session_probe_confirms_cookie_roundtrip(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    with TestClient(app) as client:
+        assert client.get("/auth/session").json() == {"authenticated": False}
+        assert client.post("/auth/register", json={"username": "cookieprobe", "password": "password-123"}).status_code == 200
+        assert client.get("/auth/session").json() == {"authenticated": True}
+        client.post("/auth/logout")
+        assert client.get("/auth/session").json() == {"authenticated": False}
+
+
+def test_conversation_history_survives_runtime_recreation_and_relogin(tmp_path, monkeypatch):
+    import threading
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    with TestClient(app) as client:
+        assert client.post("/auth/register", json={"username": "historypersist", "password": "password-123"}).status_code == 200
+        response = client.post("/api/core/chat", json={"message": "Guarde esta conversa", "session": "main"})
+        assert response.status_code == 200
+        user_id = app.state.jarvis_instances.keys().__iter__().__next__()
+        app.state.runtimes[user_id].close()
+        app.state.runtimes.pop(user_id)
+        app.state.jarvis_instances.pop(user_id)
+        app.state.locks.pop(user_id)
+        client.post("/auth/logout")
+        assert client.post("/auth/login", json={"username": "historypersist", "password": "password-123"}).status_code == 200
+        history = client.get("/api/core/history?session=main")
+        assert history.status_code == 200
+        assert any(item["text"] == "Guarde esta conversa" for item in history.json()["items"])

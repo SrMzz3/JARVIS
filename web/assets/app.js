@@ -29,8 +29,14 @@ function applyTheme(name){
   if(window.JarvisCore) window.JarvisCore.refreshColors();
 }
 async function loadTheme(){
-  try{const data=await api("/api/core/preferences");applyTheme(data.theme);}
-  catch{applyTheme("orbital");}
+  try{
+    const data=await api("/api/core/preferences");
+    applyTheme(data.theme);
+    const voiceEngineSelect=$("#voice-engine");
+    if(voiceEngineSelect && ["browser","local"].includes(data.voice_engine)) voiceEngineSelect.value=data.voice_engine;
+  } catch(error) {
+    if(error?.message !== "Autenticação necessária.") applyTheme("orbital");
+  }
 }
 
 const inputDialog = $("#jarvis-dialog");
@@ -123,6 +129,9 @@ async function api(path, options = {}) {
     const detail = data.detail || (response.status === 401
       ? "Sua sessão expirou. Entre novamente no JARVIS."
       : `O núcleo respondeu com erro HTTP ${response.status}.`);
+    if (response.status === 401 && !location.pathname.startsWith("/login")) {
+      location.replace("/login?reason=session-expired");
+    }
     throw new Error(detail);
   }
   if (!contentType.includes("application/json")) {
@@ -550,6 +559,13 @@ loadTheme();
 refreshAll();
 const themeSelect=$("#theme-select");
 if(themeSelect) themeSelect.addEventListener("change",async()=>{try{const saved=await api("/api/core/preferences",{method:"PUT",body:JSON.stringify({theme:themeSelect.value})});applyTheme(saved.theme);toast("Paleta salva na sua conta.");}catch(error){toast(error.message,true);}});
+const voiceEngineSelect=$("#voice-engine");
+if(voiceEngineSelect) voiceEngineSelect.addEventListener("change",async()=>{
+  try {
+    await api("/api/core/preferences",{method:"PUT",body:JSON.stringify({voice_engine:voiceEngineSelect.value})});
+    toast("Preferência de voz salva na sua conta.");
+  } catch(error) { toast("Não consegui salvar a preferência: "+error.message,true); }
+});
 window.setInterval(() => { loadStatus(); loadSystem().catch(() => {}); }, 15000);
 
 

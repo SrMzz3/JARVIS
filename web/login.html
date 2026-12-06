@@ -43,9 +43,26 @@
           <button class="login-submit" id="login-submit" type="submit"><span>Entrar</span></button>
           <button class="mode-switch" id="mode-switch" type="button">Ainda não tem conta? <b>Criar conta</b></button>
         </form>
-        <p class="card-foot">Sessão protegida por cookie essencial. Contas e dados são individuais.</p>
+        <p class="card-foot">Sessão protegida por cookie essencial. Contas e dados são individuais. <button class="cookie-settings-link" id="cookie-settings" type="button">Preferências de cookies</button></p>
       </div>
     </section>
   </main>
+  <dialog class="cookie-dialog" id="jarvis-cookie-dialog" aria-labelledby="cookie-title" aria-describedby="cookie-description">
+    <div class="cookie-panel">
+      <div class="cookie-mark" aria-hidden="true">✧</div>
+      <p class="cookie-kicker">JARVIS · PRIVACIDADE</p>
+      <h2 id="cookie-title">Posso usar cookies essenciais?</h2>
+      <p id="cookie-description">Para manter você conectado à sua conta, preciso guardar um cookie de sessão seguro neste navegador. Sem ele, o núcleo não consegue reconhecer seu login.</p>
+      <div class="cookie-details">
+        <p><b>O que ele faz</b><br>Confirma sua sessão e mantém o acesso enquanto você usa o JARVIS.</p>
+        <p><b>O que ele não faz</b><br>Não guarda suas conversas, senha ou preferências. Esses dados ficam vinculados à sua conta no banco de dados.</p>
+      </div>
+      <div class="cookie-actions">
+        <button class="cookie-decline" id="cookie-decline" type="button">Agora não</button>
+        <button class="cookie-accept" id="cookie-accept" type="button">Aceitar e continuar</button>
+      </div>
+      <small>Cookie próprio, HttpOnly, Secure e SameSite. Não é usado para publicidade.</small>
+    </div>
+  </dialog>
 </body>
 </html>
