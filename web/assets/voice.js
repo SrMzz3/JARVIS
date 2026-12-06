@@ -2,6 +2,9 @@
 let voiceEnabled = false;
 let voiceStarting = false;
 let voiceSpeaking = false;
+let speechAudio = null;
+let speechObjectUrl = null;
+let speechRequestId = 0;
 let wakeArmed = false;
 let wakeTimer = null;
 let voiceModel = null;
@@ -100,38 +103,74 @@ async function loadVoiceModel() {
 }
 
 function stopSpeech() {
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  speechRequestId += 1;
+  if (speechAudio) {
+    speechAudio.onended = speechAudio.onerror = null;
+    speechAudio.pause();
+    speechAudio.removeAttribute("src");
+    speechAudio.load();
+    speechAudio = null;
+  }
+  if (speechObjectUrl) {
+    URL.revokeObjectURL(speechObjectUrl);
+    speechObjectUrl = null;
+  }
   voiceSpeaking = false;
   voiceStop.classList.add("hidden");
   if (voiceEnabled && voiceEngine?.value === "browser") startBrowserRecognition();
 }
 
-function speakText(text) {
-  if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
-  window.speechSynthesis.cancel();
+async function speakText(text) {
+  if (!voiceEnabled || !text) return;
+  stopSpeech();
+  const requestId = speechRequestId;
   if (voiceEngine?.value === "browser") stopBrowserRecognition();
-  const utterance = new SpeechSynthesisUtterance(String(text).slice(0, 3500));
-  utterance.lang = "pt-BR";
-  utterance.rate = 0.94;
-  utterance.pitch = 0.88;
-  const voices = window.speechSynthesis.getVoices();
-  const ptVoice = voices.find(v => v.lang?.toLowerCase() === "pt-br")
-    || voices.find(v => v.lang?.toLowerCase().startsWith("pt"));
-  if (ptVoice) utterance.voice = ptVoice;
   voiceSpeaking = true;
   voiceStop.classList.remove("hidden");
-  setVoiceState("JARVIS está falando…");
-  const resume = () => {
+  setVoiceState("JARVIS está preparando a resposta em voz…");
+
+  const finish = () => {
+    if (requestId !== speechRequestId) return;
     voiceSpeaking = false;
     voiceStop.classList.add("hidden");
+    if (speechObjectUrl) URL.revokeObjectURL(speechObjectUrl);
+    speechObjectUrl = null;
+    speechAudio = null;
     if (voiceEnabled) {
-      setVoiceState(wakeArmed ? "Pode falar o comando." : (voiceEngine?.value === "browser" ? "Escuta aprimorada ativa. Diga “Jarvis”." : "Escuta local ativa. Diga “Jarvis”."));
+      setVoiceState(wakeArmed ? "Pode falar o comando." : idleVoiceMessage());
       if (voiceEngine?.value === "browser") startBrowserRecognition();
     }
   };
-  utterance.onend = resume;
-  utterance.onerror = resume;
-  window.speechSynthesis.speak(utterance);
+
+  try {
+    const response = await fetch("/api/core/speech", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: String(text).slice(0, 3500) })
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || `Serviço de voz indisponível (${response.status}).`);
+    }
+    const audioBlob = await response.blob();
+    if (requestId !== speechRequestId) return;
+    speechObjectUrl = URL.createObjectURL(audioBlob);
+    speechAudio = new Audio(speechObjectUrl);
+    speechAudio.onended = finish;
+    speechAudio.onerror = () => {
+      if (requestId === speechRequestId) {
+        finish();
+        toast("Não foi possível reproduzir o áudio do JARVIS.");
+      }
+    };
+    await speechAudio.play();
+    setVoiceState("JARVIS está falando…");
+  } catch (error) {
+    if (requestId !== speechRequestId) return;
+    finish();
+    setVoiceState("Falha na voz neural: " + (error?.message || "erro desconhecido"));
+    toast("Voz neural indisponível: " + (error?.message || "erro desconhecido"));
+  }
 }
 
 function idleVoiceMessage() {

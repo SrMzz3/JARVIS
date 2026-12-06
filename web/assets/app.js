@@ -33,6 +33,66 @@ async function loadTheme(){
   catch{applyTheme("orbital");}
 }
 
+const inputDialog = $("#jarvis-dialog");
+const inputDialogTitle = $("#jarvis-dialog-title");
+const inputDialogDescription = $("#jarvis-dialog-description");
+const inputDialogFields = $("#jarvis-dialog-fields");
+const inputDialogCancel = $("#jarvis-dialog-cancel");
+const inputDialogConfirm = $("#jarvis-dialog-confirm");
+
+function requestDialog({title, description = "", fields = [], confirmLabel = "Continuar"}) {
+  return new Promise(resolve => {
+    inputDialogTitle.textContent = title;
+    inputDialogDescription.textContent = description;
+    inputDialogConfirm.textContent = confirmLabel;
+    inputDialogFields.replaceChildren();
+    const controls = {};
+    fields.forEach(field => {
+      const label = document.createElement("label");
+      label.className = "dialog-field";
+      label.textContent = field.label;
+      const control = document.createElement(field.multiline ? "textarea" : "input");
+      control.name = field.name;
+      control.placeholder = field.placeholder || "";
+      control.value = field.value || "";
+      if (!field.multiline) control.type = field.type || "text";
+      if (field.maxLength) control.maxLength = field.maxLength;
+      control.required = field.required !== false;
+      label.append(control);
+      inputDialogFields.append(label);
+      controls[field.name] = control;
+    });
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      if (inputDialog.open) inputDialog.close();
+      resolve(value);
+    };
+    inputDialogCancel.onclick = () => finish(null);
+    inputDialogConfirm.onclick = () => {
+      const values = {};
+      for (const field of fields) {
+        const value = controls[field.name].value.trim();
+        if (field.required !== false && !value) {
+          controls[field.name].focus();
+          return;
+        }
+        values[field.name] = value;
+      }
+      finish(values);
+    };
+    inputDialog.addEventListener("cancel", event => {
+      event.preventDefault();
+      finish(null);
+    }, {once: true});
+    inputDialog.showModal();
+    const first = Object.values(controls)[0];
+    if (first) first.focus();
+    else inputDialogConfirm.focus();
+  });
+}
+
 function escapeText(value) {
   return String(value ?? "");
 }
@@ -178,11 +238,21 @@ async function loadModules() {
       }
     } else if (module.id === "internet") {
       const action = document.createElement("button"); action.className = "module-action"; action.textContent = "Pesquisar na web";
-      action.addEventListener("click", async () => { const q = window.prompt("O que devo pesquisar?"); if (!q) return; try { const result = await api("/api/core/search?q="+encodeURIComponent(q)); showModuleResult(card, "PESQUISA · "+q, result.results); } catch(e) { toast(e.message); } });
+      action.addEventListener("click", async () => {
+        const answer = await requestDialog({title:"Pesquisar na web", description:"O que devo localizar para você?", fields:[{name:"query",label:"Pesquisa",placeholder:"Digite o assunto…",maxLength:300,required:true}],confirmLabel:"Pesquisar"});
+        if (!answer) return;
+        try { const result = await api("/api/core/search?q="+encodeURIComponent(answer.query)); showModuleResult(card, "PESQUISA · "+answer.query, result.results); }
+        catch(e) { toast(e.message); }
+      });
       actions.append(action);
     } else if (module.id === "weather") {
       const action = document.createElement("button"); action.className = "module-action"; action.textContent = "Consultar clima";
-      action.addEventListener("click", async () => { const city = window.prompt("Qual cidade?", "Campos do Jordão"); if (!city) return; try { const result = await api("/api/external/weather?city="+encodeURIComponent(city)); showModuleResult(card, "CLIMA · "+city, JSON.stringify(result, null, 2)); } catch(e) { toast(e.message); } });
+      action.addEventListener("click", async () => {
+        const answer = await requestDialog({title:"Consultar clima", description:"Informe a cidade que deseja consultar.", fields:[{name:"city",label:"Cidade",value:"Campos do Jordão",maxLength:100,required:true}],confirmLabel:"Consultar"});
+        if (!answer) return;
+        try { const result = await api("/api/external/weather?city="+encodeURIComponent(answer.city)); showModuleResult(card, "CLIMA · "+answer.city, JSON.stringify(result, null, 2)); }
+        catch(e) { toast(e.message); }
+      });
       actions.append(action);
     }
     if (actions.childElementCount) card.append(actions);
@@ -202,10 +272,17 @@ async function openModule(id, provider, connected, card) {
       return;
     }
     if (id === "whatsapp") {
-      const to = window.prompt("Número do destinatário com código do país:"); if (!to) return;
-      const text = window.prompt("Mensagem a enviar:"); if (!text) return;
-      if (!window.confirm("Confirmar envio desta mensagem pelo WhatsApp Business?\n\n"+text)) return;
-      await api("/api/core/whatsapp/messages", {method:"POST",body:JSON.stringify({to,text})});
+      const answer = await requestDialog({
+        title:"Enviar pelo WhatsApp",
+        description:"Revise o destinatário e a mensagem. O envio só acontece quando você confirmar neste painel.",
+        fields:[
+          {name:"to",label:"Número com código do país",placeholder:"5511999999999",maxLength:20,required:true},
+          {name:"text",label:"Mensagem",placeholder:"Escreva a mensagem…",multiline:true,maxLength:4000,required:true}
+        ],
+        confirmLabel:"Enviar mensagem"
+      });
+      if (!answer) return;
+      await api("/api/core/whatsapp/messages", {method:"POST",body:JSON.stringify(answer)});
       toast("Mensagem enviada pela WhatsApp Business Platform."); return;
     }
     const paths = {gmail:"/api/core/gmail/messages?query=in%3Ainbox&limit=10",gcalendar:"/api/core/calendar/events?limit=20",github:"/api/core/github/repos?limit=20",zoom:"/api/core/zoom/meetings?limit=20"};
@@ -379,7 +456,7 @@ async function sendMessage(message) {
     });
     await Promise.all([loadHistory(), loadTasks(), loadStatus(), loadSessions()]);
     if (result.kind === "failed") toast("O núcleo bloqueou ou não concluiu a ação.", true);
-    if (voiceReplyPending && result.text) speakText(result.text);
+    if (voiceEnabled && result.text) speakText(result.text);
     else if (window.JarvisCore && result.text) window.JarvisCore.pulse("responding", Math.min(6000, 1400 + result.text.length * 16));
     voiceReplyPending = false;
   } catch (error) {

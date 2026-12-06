@@ -138,6 +138,19 @@
     </aside>
   </div>
   <div class="scrim" id="scrim"></div>
+  <dialog class="jarvis-dialog" id="jarvis-dialog" aria-labelledby="jarvis-dialog-title" aria-describedby="jarvis-dialog-description">
+    <div class="jarvis-dialog-panel">
+      <div class="dialog-mark" aria-hidden="true">✧</div>
+      <p class="dialog-kicker">JARVIS · COMMAND CENTER</p>
+      <h2 id="jarvis-dialog-title">Solicitação</h2>
+      <p id="jarvis-dialog-description"></p>
+      <div class="dialog-fields" id="jarvis-dialog-fields"></div>
+      <div class="dialog-actions">
+        <button class="dialog-cancel" id="jarvis-dialog-cancel" type="button">Cancelar</button>
+        <button class="dialog-confirm" id="jarvis-dialog-confirm" type="button">Continuar</button>
+      </div>
+    </div>
+  </dialog>
   <div class="toast" id="toast" role="status"></div>
 </body>
 </html>

@@ -187,6 +187,26 @@ body[data-online="false"] .connection{border-color:color-mix(in srgb,var(--alert
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.alert{border-color:var(--alert);color:#ffd0d2}
 
+
+.jarvis-dialog{width:min(480px,calc(100vw - 32px));max-width:none;padding:0;border:1px solid var(--line-strong);border-radius:20px;background:var(--surface);color:var(--text);box-shadow:0 28px 100px rgba(0,0,0,.55)}
+.jarvis-dialog::backdrop{background:rgba(2,5,12,.72);backdrop-filter:blur(8px)}
+.jarvis-dialog-panel{padding:26px;display:grid;gap:12px}
+.dialog-mark{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--accent);border-radius:50%;color:var(--accent);box-shadow:0 0 20px var(--glow);font-size:20px}
+.dialog-kicker{color:var(--accent);font-size:10px;font-weight:700;letter-spacing:.16em}
+.jarvis-dialog h2{font:600 22px var(--font-display)}
+#jarvis-dialog-description{color:var(--muted);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dialog-fields{display:grid;gap:12px;margin-top:4px}
+.dialog-field{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:600}
+.dialog-field input,.dialog-field textarea{width:100%;padding:11px 12px;border:1px solid var(--line-strong);border-radius:10px;background:var(--sunken);color:var(--text);outline:none;font:400 14px var(--font-body)}
+.dialog-field textarea{min-height:110px;resize:vertical}
+.dialog-field input:focus,.dialog-field textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--glow)}
+.dialog-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:8px}
+.dialog-actions button{padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700}
+.dialog-cancel{border:1px solid var(--line-strong);color:var(--muted)}
+.dialog-confirm{background:var(--accent);color:var(--bg)}
+.dialog-confirm:hover{filter:brightness(1.08)}
+@media(max-width:520px){.jarvis-dialog-panel{padding:20px}.dialog-actions button{flex:1}}
+
 @media(max-width:1180px){
   .app{grid-template-columns:76px 264px minmax(0,1fr)}
   .only-narrow{display:grid}
