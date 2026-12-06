@@ -129,11 +129,11 @@ def test_auth_session_probe_confirms_cookie_roundtrip(tmp_path, monkeypatch):
 
     monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
     with TestClient(app) as client:
-        assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local"}
+        assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local", "active_sessions": 0, "database_fingerprint": None}
         assert client.post("/auth/register", json={"username": "cookieprobe", "password": "password-123"}).status_code == 200
-        assert client.get("/auth/session").json() == {"authenticated": True, "cookie_present": True, "session_found": True, "backend": "local"}
+        assert client.get("/auth/session").json() == {"authenticated": True, "cookie_present": True, "session_found": True, "backend": "local", "active_sessions": 1, "database_fingerprint": None}
         client.post("/auth/logout")
-        assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local"}
+        assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local", "active_sessions": 0, "database_fingerprint": None}
 
 
 def test_conversation_history_survives_runtime_recreation_and_relogin(tmp_path, monkeypatch):

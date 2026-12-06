@@ -1272,11 +1272,25 @@ def auth_session(request: Request) -> dict[str, Any]:
     # These flags distinguish a browser cookie problem from a missing DB session.
     cookie_present = bool(request.cookies.get("jarvis_session"))
     user_id = _authenticated_user(request)
+    database_url = os.getenv("DATABASE_URL", "").strip()
+    with _auth_connection() as conn:
+        count_row = conn.execute(
+            "SELECT COUNT(*) AS active_sessions FROM sessions WHERE expires_at>=?",
+            (int(time.time()),),
+        ).fetchone()
+        active_sessions = int(count_row["active_sessions"])
+        database_fingerprint = None
+        if database_url:
+            database_row = conn.execute("SELECT current_database() AS database_name").fetchone()
+            database_name = str(database_row["database_name"])
+            database_fingerprint = hashlib.sha256(database_name.encode()).hexdigest()[:12]
     return {
         "authenticated": bool(user_id),
         "cookie_present": cookie_present,
         "session_found": bool(user_id),
-        "backend": "postgresql" if os.getenv("DATABASE_URL", "").strip() else "local",
+        "backend": "postgresql" if database_url else "local",
+        "active_sessions": active_sessions,
+        "database_fingerprint": database_fingerprint,
     }
 
 

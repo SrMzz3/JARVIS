@@ -37,7 +37,8 @@ if (new URLSearchParams(window.location.search).get("reason") === "session-expir
       if (data.authenticated) {
         errorBox.textContent = "A sessão está válida neste momento. O redirecionamento anterior foi indevido; atualize a página inicial. Não precisa criar outra conta.";
       } else if (data.cookie_present && !data.session_found) {
-        errorBox.textContent = "Diagnóstico: o navegador enviou o cookie, mas o Neon não encontrou a sessão. Sua conta e seus dados não devem ser recriados. Envie esta mensagem para identificar a falha no servidor.";
+        const db = data.database_fingerprint ? " | banco " + data.database_fingerprint : "";
+        errorBox.textContent = "Diagnóstico: cookie recebido, sessão ausente; " + (data.active_sessions ?? "?") + " sessões ativas no banco" + db + ". Não recrie sua conta. Envie este diagnóstico ao suporte.";
       } else {
         errorBox.textContent = "Diagnóstico: o navegador não enviou o cookie de sessão. Verifique se os cookies próprios deste site estão permitidos. Sua conta existente não precisa ser recriada.";
       }
