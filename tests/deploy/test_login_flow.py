@@ -18,7 +18,7 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
 
     assert client.get("/", follow_redirects=False).status_code == 303
     assert client.get("/login").status_code == 200
-    assert client.get("/auth/session").json() == {"authenticated": False}
+    assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local"}
 
     weak = client.post("/auth/register", json={"username": "abc", "password": "short"})
     assert weak.status_code == 422
@@ -33,14 +33,14 @@ def test_registration_login_cookie_and_logout(monkeypatch, tmp_path):
     )
     assert "max-age=2592000" in cookie
     assert client.get("/", follow_redirects=False).status_code == 200
-    assert client.get("/auth/session").json() == {"authenticated": True}
+    assert client.get("/auth/session").json() == {"authenticated": True, "cookie_present": True, "session_found": True, "backend": "local"}
 
     duplicate = client.post(
         "/auth/register", json={"username": "OPERADOR", "password": "outra-senha-123"}
     )
     assert duplicate.status_code == 409
     client.post("/auth/logout")
-    assert client.get("/auth/session").json() == {"authenticated": False}
+    assert client.get("/auth/session").json() == {"authenticated": False, "cookie_present": False, "session_found": False, "backend": "local"}
     assert client.get("/", follow_redirects=False).status_code == 303
 
     wrong = client.post(

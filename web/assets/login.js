@@ -77,7 +77,10 @@ form.addEventListener("submit", async event => {
     const sessionResponse = await fetch("/auth/session", {credentials: "same-origin", cache: "no-store"});
     const session = await sessionResponse.json().catch(() => ({}));
     if (!sessionResponse.ok || !session.authenticated) {
-      throw new Error("O navegador não confirmou o cookie de sessão. Verifique se cookies próprios estão permitidos neste site e tente novamente.");
+      if (session.cookie_present) {
+        throw new Error("O navegador enviou o cookie, mas o banco não encontrou a sessão. Sua conta foi criada; não crie outra. Tente entrar novamente e, se persistir, envie este diagnóstico: cookie recebido / sessão ausente.");
+      }
+      throw new Error("O navegador não enviou o cookie de sessão. Permita cookies próprios para este site e tente entrar novamente. Sua conta já pode ter sido criada; não tente cadastrá-la de novo.");
     }
     window.location.replace("/");
   } catch (error) {

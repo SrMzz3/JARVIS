@@ -1268,8 +1268,16 @@ def resume(request: Request, payload: SessionInput) -> dict[str, Any]:
 
 @app.get("/auth/session")
 def auth_session(request: Request) -> dict[str, Any]:
+    # Safe diagnostics: never expose the cookie value, token hash, or user ID.
+    # These flags distinguish a browser cookie problem from a missing DB session.
+    cookie_present = bool(request.cookies.get("jarvis_session"))
     user_id = _authenticated_user(request)
-    return {"authenticated": bool(user_id)}
+    return {
+        "authenticated": bool(user_id),
+        "cookie_present": cookie_present,
+        "session_found": bool(user_id),
+        "backend": "postgresql" if os.getenv("DATABASE_URL", "").strip() else "local",
+    }
 
 
 @app.get("/login")
