@@ -27,6 +27,24 @@ document.querySelector("#cookie-decline").addEventListener("click", () => saveCo
 document.querySelector("#cookie-settings").addEventListener("click", openCookieDialog);
 if (!cookieConsent) openCookieDialog();
 
+// When the app redirects here after a 401, show what the browser and Neon see.
+// This prevents an invisible login loop and avoids asking users to recreate accounts.
+if (new URLSearchParams(window.location.search).get("reason") === "session-expired") {
+  fetch("/auth/session", {credentials: "same-origin", cache: "no-store"})
+    .then(response => response.json().then(data => ({ok: response.ok, data})))
+    .then(({ok, data}) => {
+      if (!ok) throw new Error("Não foi possível consultar o estado da sessão.");
+      if (data.authenticated) {
+        errorBox.textContent = "A sessão está válida neste momento. O redirecionamento anterior foi indevido; atualize a página inicial. Não precisa criar outra conta.";
+      } else if (data.cookie_present && !data.session_found) {
+        errorBox.textContent = "Diagnóstico: o navegador enviou o cookie, mas o Neon não encontrou a sessão. Sua conta e seus dados não devem ser recriados. Envie esta mensagem para identificar a falha no servidor.";
+      } else {
+        errorBox.textContent = "Diagnóstico: o navegador não enviou o cookie de sessão. Verifique se os cookies próprios deste site estão permitidos. Sua conta existente não precisa ser recriada.";
+      }
+    })
+    .catch(() => { errorBox.textContent = "Não consegui consultar a sessão agora. Sua conta não precisa ser recriada; tente entrar novamente."; });
+}
+
 document.querySelector("#reveal-password").addEventListener("click", () => {
   const show = password.type === "password";
   password.type = show ? "text" : "password";

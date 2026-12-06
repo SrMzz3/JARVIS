@@ -129,7 +129,9 @@ async function api(path, options = {}) {
     const detail = data.detail || (response.status === 401
       ? "Sua sessão expirou. Entre novamente no JARVIS."
       : `O núcleo respondeu com erro HTTP ${response.status}.`);
-    if (response.status === 401 && !location.pathname.startsWith("/login")) {
+    // Only the app's own auth middleware means the JARVIS session is invalid.
+    // OAuth/provider 401s must not log the user out of JARVIS.
+    if (response.status === 401 && data.detail === "Autenticação necessária." && !location.pathname.startsWith("/login")) {
       location.replace("/login?reason=session-expired");
     }
     throw new Error(detail);

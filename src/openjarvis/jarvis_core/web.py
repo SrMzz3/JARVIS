@@ -1282,7 +1282,9 @@ def auth_session(request: Request) -> dict[str, Any]:
 
 @app.get("/login")
 def login_page(request: Request):
-    if _authenticated_user(request):
+    # Keep the diagnostic page visible after an API 401, even if a later
+    # request happens to validate the session; otherwise /login and / can loop.
+    if request.query_params.get("reason") != "session-expired" and _authenticated_user(request):
         return RedirectResponse("/", status_code=303)
     return FileResponse(WEB_DIR / "login.html")
 
