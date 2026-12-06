@@ -156,6 +156,9 @@ def test_oauth_callback_completes_without_browser_session_cookie(monkeypatch, tm
         )
 
     assert response.status_code == 303
+    assert response.headers["location"].startswith(
+        "https://srmzz3.github.io/JARVIS-Mobile/?"
+    )
     assert "connected=github" in response.headers["location"]
     assert saved and saved[0][0:2] == ("user-123", "github")
     assert saved[0][2]["access_token"] == "fake-access-token"

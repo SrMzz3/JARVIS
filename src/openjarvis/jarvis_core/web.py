@@ -719,7 +719,7 @@ def oauth_callback(code: str | None = None, state: str = "", error: str | None =
         )
     provider = row["provider"]
     if error:
-        target = "https://srmz3.github.io/JARVIS-Mobile/?" + urlencode(
+        target = "https://srmzz3.github.io/JARVIS-Mobile/?" + urlencode(
             {"oauth_error": provider, "reason": error}
         )
         return RedirectResponse(url=target, status_code=303)
@@ -786,7 +786,7 @@ def oauth_callback(code: str | None = None, state: str = "", error: str | None =
             f"Não foi possível concluir a conexão com {provider}: {type(exc).__name__}",
         ) from exc
     return RedirectResponse(
-        url="https://srmz3.github.io/JARVIS-Mobile/?connected=" + provider,
+        url="https://srmzz3.github.io/JARVIS-Mobile/?connected=" + provider,
         status_code=303,
     )
 
