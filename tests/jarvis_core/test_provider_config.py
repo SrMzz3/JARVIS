@@ -78,6 +78,8 @@ def test_example_file_ships_disabled(tmp_path):
 def test_environment_providers_are_loaded_without_account_provider_file(tmp_path, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini")
     monkeypatch.setenv("GROQ_API_KEY", "test-groq")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.setenv("JARVIS_DEPLOYMENT", "online")
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     loaded = load_providers(tmp_path)
@@ -101,3 +103,28 @@ def test_local_ollama_can_be_configured_explicitly(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_DEPLOYMENT", "local")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
     assert [p.name for p in load_providers(tmp_path).providers] == ["ollama"]
+
+
+def test_openai_and_google_legacy_environment_keys_are_supported(tmp_path, monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-google")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai")
+    monkeypatch.setenv("JARVIS_DEPLOYMENT", "online")
+    loaded = load_providers(tmp_path)
+    assert [provider.name for provider in loaded.providers] == ["gemini", "openai"]
+    assert loaded.providers[0]._key_env == "GOOGLE_API_KEY"
+    assert loaded.providers[1]._key_env == "OPENAI_API_KEY"
+    assert loaded.providers[1]._model == "gpt-4.1-mini"
+
+
+def test_gemini_key_takes_precedence_over_google_alias(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "primary")
+    monkeypatch.setenv("GOOGLE_API_KEY", "alias")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    loaded = load_providers(tmp_path)
+    assert [provider.name for provider in loaded.providers] == ["gemini"]
+    assert loaded.providers[0]._key_env == "GEMINI_API_KEY"

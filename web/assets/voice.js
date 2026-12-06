@@ -2,9 +2,9 @@
 let voiceEnabled = false;
 let voiceStarting = false;
 let voiceSpeaking = false;
-let speechAudio = null;
-let speechObjectUrl = null;
+let speechSource = null;
 let speechRequestId = 0;
+let playbackContext = null;
 let wakeArmed = false;
 let wakeTimer = null;
 let voiceModel = null;
@@ -104,20 +104,23 @@ async function loadVoiceModel() {
 
 function stopSpeech() {
   speechRequestId += 1;
-  if (speechAudio) {
-    speechAudio.onended = speechAudio.onerror = null;
-    speechAudio.pause();
-    speechAudio.removeAttribute("src");
-    speechAudio.load();
-    speechAudio = null;
-  }
-  if (speechObjectUrl) {
-    URL.revokeObjectURL(speechObjectUrl);
-    speechObjectUrl = null;
+  if (speechSource) {
+    speechSource.onended = null;
+    try { speechSource.stop(); } catch (_) {}
+    try { speechSource.disconnect(); } catch (_) {}
+    speechSource = null;
   }
   voiceSpeaking = false;
   voiceStop.classList.add("hidden");
-  if (voiceEnabled && voiceEngine?.value === "browser") startBrowserRecognition();
+}
+
+function ensurePlaybackContext() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) throw new Error("Este navegador não oferece reprodução de áudio compatível.");
+  if (!playbackContext || playbackContext.state === "closed") {
+    playbackContext = new AudioContextClass();
+  }
+  return playbackContext;
 }
 
 async function speakText(text) {
@@ -131,11 +134,12 @@ async function speakText(text) {
 
   const finish = () => {
     if (requestId !== speechRequestId) return;
+    if (speechSource) {
+      try { speechSource.disconnect(); } catch (_) {}
+      speechSource = null;
+    }
     voiceSpeaking = false;
     voiceStop.classList.add("hidden");
-    if (speechObjectUrl) URL.revokeObjectURL(speechObjectUrl);
-    speechObjectUrl = null;
-    speechAudio = null;
     if (voiceEnabled) {
       setVoiceState(wakeArmed ? "Pode falar o comando." : idleVoiceMessage());
       if (voiceEngine?.value === "browser") startBrowserRecognition();
@@ -145,25 +149,25 @@ async function speakText(text) {
   try {
     const response = await fetch("/api/core/speech", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "Accept": "audio/mpeg" },
       body: JSON.stringify({ text: String(text).slice(0, 3500) })
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.detail || `Serviço de voz indisponível (${response.status}).`);
     }
-    const audioBlob = await response.blob();
+    const context = ensurePlaybackContext();
+    const audioData = await response.arrayBuffer();
     if (requestId !== speechRequestId) return;
-    speechObjectUrl = URL.createObjectURL(audioBlob);
-    speechAudio = new Audio(speechObjectUrl);
-    speechAudio.onended = finish;
-    speechAudio.onerror = () => {
-      if (requestId === speechRequestId) {
-        finish();
-        toast("Não foi possível reproduzir o áudio do JARVIS.");
-      }
-    };
-    await speechAudio.play();
+    await context.resume();
+    const audioBuffer = await context.decodeAudioData(audioData);
+    if (requestId !== speechRequestId) return;
+    speechSource = context.createBufferSource();
+    speechSource.buffer = audioBuffer;
+    speechSource.connect(context.destination);
+    speechSource.onended = finish;
+    speechSource.start(0);
     setVoiceState("JARVIS está falando…");
   } catch (error) {
     if (requestId !== speechRequestId) return;
@@ -431,6 +435,9 @@ async function enableVoice() {
   voiceStarting = true;
   voiceToggle.disabled = true;
   try {
+    // Unlock Web Audio during the user's click. Later speech responses arrive
+    // asynchronously (after network requests) and may otherwise be blocked.
+    try { await ensurePlaybackContext().resume(); } catch (_) {}
     await startAudioPipeline();
     if (!voiceStarting) return;
     voiceEnabled = true;
@@ -455,6 +462,10 @@ function disableVoice() {
   wakeArmed = false;
   stopSpeech();
   stopAudioPipeline();
+  if (playbackContext) {
+    playbackContext.close().catch(() => {});
+    playbackContext = null;
+  }
   if (voiceDevice) voiceDevice.disabled = voiceEngine?.value === "browser";
   setVoiceState("Escuta desligada. Microfone liberado.", false);
 }
@@ -514,11 +525,15 @@ voiceDevice.addEventListener("change", async () => {
 
 voiceStop.addEventListener("click", () => {
   stopSpeech();
-  if (voiceEnabled) setVoiceState(wakeArmed ? "Pode falar o comando." : idleVoiceMessage());
+  if (voiceEnabled) {
+    setVoiceState(wakeArmed ? "Pode falar o comando." : idleVoiceMessage());
+    if (voiceEngine?.value === "browser") startBrowserRecognition();
+  }
 });
 
 window.addEventListener("pagehide", () => {
   voiceEnabled = false;
   stopSpeech();
   stopAudioPipeline();
+  if (playbackContext) playbackContext.close().catch(() => {});
 });

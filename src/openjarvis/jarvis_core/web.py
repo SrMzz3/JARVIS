@@ -502,12 +502,17 @@ def external_weather(
 @app.get("/api/core/status")
 def status(request: Request) -> dict[str, Any]:
     runtime = _user_runtime(request)
+    jarvis = app.state.jarvis_instances[request.state.user_id]
+    providers = jarvis._advisor._router
+    provider_names = providers.names if providers else []
     return {
         "ok": True,
         "name": "JARVIS",
         "mode": DEPLOYMENT_MODE,
         "autonomy": runtime.settings.autonomy,
         "consultants_enabled": runtime.settings.consult_enabled,
+        "providers": provider_names,
+        "voice_available": bool(os.getenv("ELEVENLABS_API_KEY", "").strip()),
         "uptime_seconds": int(time.time() - _started_at),
         "tasks_total": len(runtime.tasks.list()),
     }
@@ -1060,9 +1065,11 @@ def modules(request: Request) -> dict[str, Any]:
                 "id": "voice",
                 "name": "Voz",
                 "group": "Interface",
-                "status": "available",
-                "description": "Reconhecimento de fala e resposta por voz no navegador.",
-                "detail": "Disponível na interface; depende das permissões do navegador.",
+                "status": "available" if os.getenv("ELEVENLABS_API_KEY", "").strip() else "planned",
+                "description": "Reconhecimento no navegador ou local, com resposta neural pela ElevenLabs.",
+                "detail": "Voz neural pronta; o microfone ainda depende da permissão do navegador."
+                if os.getenv("ELEVENLABS_API_KEY", "").strip()
+                else "Configure ELEVENLABS_API_KEY no servidor para habilitar a resposta falada.",
             },
             {
                 "id": "self_code",

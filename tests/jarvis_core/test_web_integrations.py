@@ -7,6 +7,8 @@ def test_mobile_integrations_report_configured_services(tmp_path, monkeypatch):
     monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     monkeypatch.setenv("ELEVENLABS_API_KEY", "test-eleven-key")
     monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
     with TestClient(app) as client:
@@ -98,3 +100,25 @@ def test_preferences_require_authentication(tmp_path, monkeypatch):
     with TestClient(app) as client:
         assert client.get("/api/core/preferences").status_code == 401
         assert client.put("/api/core/preferences", json={"theme": "violet"}).status_code == 401
+
+
+def test_chat_route_reaches_core_and_reports_loaded_provider_names(tmp_path, monkeypatch):
+    from openjarvis.jarvis_core.web import app
+
+    monkeypatch.setenv("JARVIS_HOME", str(tmp_path / "jarvis"))
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("OLLAMA_BASE_URL", raising=False)
+    with TestClient(app) as client:
+        assert client.post("/auth/register", json={"username": "corechat", "password": "password-123"}).status_code == 200
+        status = client.get("/api/core/status")
+        assert status.status_code == 200
+        assert status.json()["providers"] == ["gemini"]
+        reply = client.post("/api/core/chat", json={"message": "Quanto é 2 + 2?", "session": "main"})
+        assert reply.status_code == 200
+        assert reply.json()["text"]
+        history = client.get("/api/core/history?session=main")
+        assert history.status_code == 200
+        assert [item["role"] for item in history.json()["items"]] == ["user", "jarvis"]

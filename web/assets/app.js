@@ -111,11 +111,23 @@ function toast(message, alert = false) {
 }
 async function api(path, options = {}) {
   const response = await fetch(path, {
-    headers: {"Content-Type":"application/json", ...(options.headers || {})},
-    ...options
+    credentials: "same-origin",
+    ...options,
+    headers: {"Content-Type":"application/json", ...(options.headers || {})}
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Falha na comunicação com o núcleo.");
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await response.json().catch(() => ({}))
+    : {};
+  if (!response.ok) {
+    const detail = data.detail || (response.status === 401
+      ? "Sua sessão expirou. Entre novamente no JARVIS."
+      : `O núcleo respondeu com erro HTTP ${response.status}.`);
+    throw new Error(detail);
+  }
+  if (!contentType.includes("application/json")) {
+    throw new Error("O núcleo respondeu em um formato inesperado. Atualize a página e tente novamente.");
+  }
   return data;
 }
 function renderMessage(item) {
@@ -179,7 +191,8 @@ async function loadStatus() {
     $("#runtime-value").textContent = data.mode;
     $("#autonomy-value").textContent = data.autonomy;
     $("#autonomy-pill").textContent = "Autonomia " + data.autonomy.toLowerCase();
-    $("#consultants-value").textContent = data.consultants_enabled ? "Ativos" : "Desativados";
+    $("#consultants-value").textContent = !data.consultants_enabled
+      ? "Desativados" : (data.providers?.length ? data.providers.join(", ") : "Sem provedor de IA");
     $("#task-count").textContent = data.tasks_total;
     $("#hero-mode").textContent = "Modo " + data.mode.toLowerCase();
   } catch (error) {
@@ -454,10 +467,19 @@ async function sendMessage(message) {
       method:"POST",
       body:JSON.stringify({message:message.trim(), session:SESSION})
     });
-    await Promise.all([loadHistory(), loadTasks(), loadStatus(), loadSessions()]);
-    if (result.kind === "failed") toast("O núcleo bloqueou ou não concluiu a ação.", true);
-    if (voiceEnabled && result.text) speakText(result.text);
-    else if (window.JarvisCore && result.text) window.JarvisCore.pulse("responding", Math.min(6000, 1400 + result.text.length * 16));
+    // The core response is authoritative. A secondary dashboard refresh must
+    // never discard a successful answer or prevent its voice playback.
+    if (result.text) {
+      lastHistory = [...optimistic, {role:"jarvis", text:result.text, time:Date.now()/1000}];
+      drawMessages(lastHistory);
+      if (voiceEnabled) speakText(result.text);
+      else if (window.JarvisCore) window.JarvisCore.pulse("responding", Math.min(6000, 1400 + result.text.length * 16));
+    }
+    if (result.kind === "failed") toast("O núcleo não conseguiu concluir essa ação.", true);
+    const refreshes = await Promise.allSettled([loadHistory(), loadTasks(), loadStatus(), loadSessions()]);
+    if (refreshes.some(item => item.status === "rejected")) {
+      toast("Resposta recebida. Alguns painéis não conseguiram atualizar.", true);
+    }
     voiceReplyPending = false;
   } catch (error) {
     voiceReplyPending = false;

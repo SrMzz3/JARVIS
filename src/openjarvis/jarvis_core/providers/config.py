@@ -28,10 +28,20 @@ def load_providers(home: Path) -> Loaded:
     entries = list(_read_toml(home / "providers.toml").get("providers", []))
     # Cloud providers are configured once through the hosting environment,
     # not copied into each account's private directory.
-    if os.getenv("GEMINI_API_KEY", "").strip():
+    # Accept both current and legacy Google variable names. Prefer GEMINI_API_KEY
+    # when both are present so one credential never creates duplicate providers.
+    gemini_key_env = next(
+        (name for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY") if os.getenv(name, "").strip()),
+        None,
+    )
+    if gemini_key_env:
         entries.append({"name": "gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
                         "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
-                        "api_key_env": "GEMINI_API_KEY", "timeout": 25, "per_minute": 10})
+                        "api_key_env": gemini_key_env, "timeout": 25, "per_minute": 10})
+    if os.getenv("OPENAI_API_KEY", "").strip():
+        entries.append({"name": "openai", "base_url": os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+                        "model": os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+                        "api_key_env": "OPENAI_API_KEY", "timeout": 30, "per_minute": 10})
     if os.getenv("GROQ_API_KEY", "").strip():
         entries.append({"name": "groq", "base_url": "https://api.groq.com/openai/v1",
                         "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
