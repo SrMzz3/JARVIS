@@ -210,24 +210,7 @@ function armWakeWord() {
 }
 
 function acknowledgeWake() {
-  if (!("speechSynthesis" in window)) {
-    setVoiceState("Pode falar o comando.");
-    return;
-  }
-  window.speechSynthesis.cancel();
-  if (voiceEngine?.value === "browser") stopBrowserRecognition();
-  const acknowledgement = new SpeechSynthesisUtterance("À disposição.");
-  acknowledgement.lang = "pt-BR";
-  acknowledgement.rate = 0.94;
-  const ptVoice = window.speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith("pt"));
-  if (ptVoice) acknowledgement.voice = ptVoice;
-  voiceSpeaking = true;
-  acknowledgement.onend = acknowledgement.onerror = () => {
-    voiceSpeaking = false;
-    if (voiceEnabled && wakeArmed) setVoiceState("Pode falar o comando.");
-    if (voiceEnabled && voiceEngine?.value === "browser") startBrowserRecognition();
-  };
-  window.speechSynthesis.speak(acknowledgement);
+  speakText("À disposição.");
 }
 
 function handleRecognizedText(raw) {
